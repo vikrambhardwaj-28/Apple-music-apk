@@ -8,7 +8,7 @@
 
 | Platform | Package | Download |
 | :--- | :--- | :--- |
-| 📱 **Android (8.0+)** | **`app-foss-debug.apk`** | Releases tab par **`app-foss-debug.apk`** upload karke direct link yahan add karein |
+| 📱 **Android (8.0+)** | **`app-foss-debug.apk`** | https://github.com/vikrambhardwaj-28/Apple-music-apk/releases/download/v1.0.0/app-foss-debug.apk |
 
 ---
 
