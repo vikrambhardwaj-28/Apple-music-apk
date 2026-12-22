@@ -157,6 +157,7 @@ import com.sakayori.music.constants.EnableHighRefreshRateKey
 import com.sakayori.music.constants.EnableLandscapeScalingKey
 import com.sakayori.music.constants.ExperimentalLyricsKey
 import com.sakayori.music.constants.LastSeenVersionKey
+import com.sakayori.music.constants.OnboardingCompletedKey
 import com.sakayori.music.constants.ListenTogetherInTopBarKey
 import com.sakayori.music.constants.ListenTogetherUsernameKey
 import com.sakayori.music.constants.LyricsProviderOrderKey
@@ -192,7 +193,7 @@ import com.sakayori.music.playback.MusicService
 import com.sakayori.music.playback.MusicService.MusicBinder
 import com.sakayori.music.playback.PlayerConnection
 import com.sakayori.music.playback.queues.YouTubeQueue
-import com.sakayori.music.ui.component.AccountSettingsDialog
+import com.sakayori.music.ui.component.SiriVoiceSearchOverlay
 import com.sakayori.music.ui.component.AppNavigationBar
 import com.sakayori.music.ui.component.AppNavigationRail
 import com.sakayori.music.ui.component.BottomSheetMenu
@@ -228,6 +229,9 @@ import com.sakayori.music.utils.ReleaseInfo
 import com.sakayori.music.utils.SearchRoutes
 import com.sakayori.music.utils.SyncUtils
 import com.sakayori.music.utils.ArtistNameAliases
+import com.sakayori.music.utils.LocalNetworkSurface
+import com.sakayori.music.utils.NetworkSurface
+import com.sakayori.music.utils.SurfaceNetworkPriority
 import com.sakayori.music.utils.Updater
 import com.sakayori.music.utils.dataStore
 import com.sakayori.music.utils.safeDataStoreEdit
@@ -326,6 +330,8 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private var showLockScreenPermissionDialog by mutableStateOf(false)
+
     @SuppressLint("NewApi")
     override fun onStart() {
         super.onStart()
@@ -333,6 +339,17 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                 ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1000)
+            }
+        }
+        // On Android 14+, full-screen lock screen launch when app is closed requires either
+        // USE_FULL_SCREEN_INTENT or SYSTEM_ALERT_WINDOW.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            val nm = getSystemService(android.app.NotificationManager::class.java)
+            val canFullScreen = nm?.canUseFullScreenIntent() == true
+            val canOverlay = android.provider.Settings.canDrawOverlays(this)
+            val prefs = getSharedPreferences("lock_screen_prefs", MODE_PRIVATE)
+            if (!canFullScreen && !canOverlay && !prefs.getBoolean("prompted_lock_perm", false)) {
+                showLockScreenPermissionDialog = true
             }
         }
 
@@ -596,7 +613,7 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        val enableDynamicTheme by rememberPreference(DynamicThemeKey, defaultValue = true)
+        val enableDynamicTheme by rememberPreference(DynamicThemeKey, defaultValue = false)
         val enableHighRefreshRate by rememberPreference(EnableHighRefreshRateKey, defaultValue = true)
 
         LaunchedEffect(enableHighRefreshRate) {
@@ -799,9 +816,9 @@ class MainActivity : ComponentActivity() {
 
             CompositionLocalProvider(LocalDensity provides scaledDensity) {
                 var showSplash by rememberSaveable { mutableStateOf(true) }
-                val appBackgroundGradient by rememberEnumPreference(AppBackgroundGradientKey, AppBackgroundGradient.DYNAMIC_BLACK_LIQUID)
+                var onboardingCompleted by rememberPreference(OnboardingCompletedKey, defaultValue = false)
+                val appBackgroundGradient by rememberEnumPreference(AppBackgroundGradientKey, AppBackgroundGradient.DEFAULT)
                 val customBgColorInt by rememberPreference(CustomAppBackgroundColorKey, defaultValue = 0)
-                val contentHazeState = rememberHazeState()
                 val menuState = LocalMenuState.current
                 val bottomSheetPageState = LocalBottomSheetPageState.current
                 val isModalPanelOpen =
@@ -809,18 +826,9 @@ class MainActivity : ComponentActivity() {
                         bottomSheetPageState.isVisible ||
                         ModalBackdropBlurRegistry.activeDialogCount > 0
 
-                Box(modifier = Modifier.fillMaxSize().background(LiquidGlassTokens.ObsidianVoid)) {
+                Box(modifier = Modifier.fillMaxSize().background(if (pureBlack) Color.Black else Color(0xFF202023))) {
                     Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .then(
-                                if (isModalPanelOpen && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                    Modifier.blur(18.dp)
-                                } else {
-                                    Modifier
-                                },
-                            )
-                            .hazeSource(state = contentHazeState, zIndex = 0f),
+                        modifier = Modifier.fillMaxSize(),
                     ) {
                         if (customBgColorInt != 0 && !pureBlack) {
                             val customColor = Color(customBgColorInt)
@@ -842,7 +850,7 @@ class MainActivity : ComponentActivity() {
                         } else {
                             Box(
                                 modifier = Modifier.fillMaxSize().background(
-                                    if (pureBlack) Color.Black else LiquidGlassTokens.ObsidianVoid
+                                    if (pureBlack) Color.Black else Color(0xFF202023)
                                 )
                             )
                         }
@@ -911,6 +919,8 @@ class MainActivity : ComponentActivity() {
                     remember {
                         listOf(
                             Screens.Home.route,
+                            Screens.Browse.route,
+                            Screens.Radio.route,
                             Screens.Library.route,
                             Screens.ListenTogether.route,
                             "settings",
@@ -967,43 +977,7 @@ class MainActivity : ComponentActivity() {
 
                 val showRail = (isLandscape || isTablet) && !inSearchScreen
 
-                var isBarsVisibleOnScroll by rememberSaveable { mutableStateOf(true) }
-                LaunchedEffect(currentRoute) {
-                    isBarsVisibleOnScroll = true
-                }
-                LaunchedEffect(isPlayerSheetExpanded) {
-                    if (isPlayerSheetExpanded) {
-                        isBarsVisibleOnScroll = true
-                    }
-                }
-
-                val scrollHideNestedConnection =
-                    remember {
-                        var deltaAccumulator = 0f
-                        object : NestedScrollConnection {
-                            override fun onPostScroll(
-                                consumed: Offset,
-                                available: Offset,
-                                source: NestedScrollSource,
-                            ): Offset {
-                                if (source == NestedScrollSource.UserInput && !isPlayerSheetExpanded) {
-                                    if (consumed.y != 0f) {
-                                        deltaAccumulator += consumed.y
-                                        if (deltaAccumulator < -28f) {
-                                            isBarsVisibleOnScroll = false
-                                            deltaAccumulator = 0f
-                                        } else if (deltaAccumulator > 28f) {
-                                            isBarsVisibleOnScroll = true
-                                            deltaAccumulator = 0f
-                                        }
-                                    }
-                                }
-                                return Offset.Zero
-                            }
-                        }
-                    }
-
-                val effectiveShowNavBar = shouldShowNavigationBar && !showRail && isBarsVisibleOnScroll
+                val effectiveShowNavBar = shouldShowNavigationBar && !showRail
 
                 val navPadding =
                     if (effectiveShowNavBar) {
@@ -1031,6 +1005,15 @@ class MainActivity : ComponentActivity() {
                 val currentSheetExpanded = playerBottomSheetState.isExpanded
                 if (isPlayerSheetExpanded != currentSheetExpanded) {
                     isPlayerSheetExpanded = currentSheetExpanded
+                }
+                val isQueueExpanded by SurfaceNetworkPriority.isQueueExpanded.collectAsStateWithLifecycle()
+                LaunchedEffect(currentRoute, isPlayerSheetExpanded, isQueueExpanded) {
+                    val active = when {
+                        isQueueExpanded -> NetworkSurface.QUEUE
+                        isPlayerSheetExpanded -> NetworkSurface.PLAYER
+                        else -> SurfaceNetworkPriority.resolveRouteSurface(currentRoute)
+                    }
+                    SurfaceNetworkPriority.setActiveSurface(active)
                 }
 
                 val playerReadyState =
@@ -1069,19 +1052,10 @@ class MainActivity : ComponentActivity() {
 
                 val playerAwareWindowInsets =
                     if (shouldShowNavigationBar) topLevelPlayerAwareWindowInsets else detailPlayerAwareWindowInsets
-                appBarScrollBehavior(
-                    canScroll = {
-                        !inSearchScreen &&
-                            (playerBottomSheetState.isCollapsed || playerBottomSheetState.isDismissed)
-                    },
-                )
 
                 val topAppBarScrollBehavior =
                     appBarScrollBehavior(
-                        canScroll = {
-                            !inSearchScreen &&
-                                (playerBottomSheetState.isCollapsed || playerBottomSheetState.isDismissed)
-                        },
+                        canScroll = { false },
                     )
 
                 // Navigation tracking
@@ -1207,6 +1181,8 @@ class MainActivity : ComponentActivity() {
                     remember(navBackStackEntry) {
                         when (navBackStackEntry?.destination?.route) {
                             Screens.Home.route -> R.string.home
+                            Screens.Browse.route -> R.string.browse
+                            Screens.Radio.route -> R.string.radio
                             Screens.Search.route -> R.string.search
                             Screens.Library.route -> R.string.filter_library
                             Screens.ListenTogether.route -> R.string.together
@@ -1214,7 +1190,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
-                var showAccountDialog by remember { mutableStateOf(false) }
+                var showSiriOverlay by remember { mutableStateOf(false) }
 
                 val pauseListenHistory by rememberPreference(PauseListenHistoryKey, defaultValue = false)
                 val eventCount by database.eventCount().collectAsStateWithLifecycle(initialValue = 0)
@@ -1225,6 +1201,7 @@ class MainActivity : ComponentActivity() {
 
                 val baseBg = if (pureBlack) Color.Black else MaterialTheme.colorScheme.surfaceContainer
                 val artistNameAliases by ArtistNameAliases.aliases.collectAsStateWithLifecycle()
+                val bottomBarHazeState = rememberHazeState()
 
                 CompositionLocalProvider(
                     LocalDatabase provides database,
@@ -1240,37 +1217,37 @@ class MainActivity : ComponentActivity() {
                     LocalListenTogetherManager provides listenTogetherManager,
                     LocalChangelogState provides showChangelog,
                     LocalArtistNameAliases provides artistNameAliases,
-                    LocalLiquidHazeState provides contentHazeState,
+                    LocalLiquidHazeState provides bottomBarHazeState,
                 ) {
                     if (showChangelog.value) {
                         ChangelogScreen(onDismiss = { showChangelog.value = false })
                     }
 
                     Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .then(
-                                if (isModalPanelOpen && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                    Modifier.blur(18.dp)
-                                } else {
-                                    Modifier
-                                },
-                            ),
+                        modifier = Modifier.fillMaxSize(),
                     ) {
                     Scaffold(
                         containerColor = Color.Transparent,
                         snackbarHost = { SnackbarHost(snackbarHostState) },
                         topBar = {
                             AnimatedVisibility(
-                                visible = shouldShowTopBar && isBarsVisibleOnScroll,
+                                visible = shouldShowTopBar,
                                 enter = slideInVertically(tween(240)) { -it } + fadeIn(animationSpec = tween(durationMillis = 240)),
                                 exit = slideOutVertically(tween(220)) { -it } + fadeOut(animationSpec = tween(durationMillis = 180)),
                             ) {
-                                val accent = MaterialTheme.colorScheme.primary
+                                val appleRed = Color(0xFFFC3C44)
+                                val topBarBgColor = when {
+                                    customBgColorInt != 0 && !pureBlack -> Color(customBgColorInt)
+                                    appBackgroundGradient == AppBackgroundGradient.DYNAMIC_BLACK_LIQUID && !pureBlack -> Color.Black
+                                    appBackgroundGradient != AppBackgroundGradient.DEFAULT && !pureBlack -> appBackgroundGradient.colors.first()
+                                    pureBlack -> Color.Black
+                                    else -> Color(0xFF202023)
+                                }
                                 Box(
                                     contentAlignment = Alignment.Center,
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .background(topBarBgColor)
                                         .windowInsetsPadding(
                                             if (showRail) {
                                                 WindowInsets(left = NavigationBarHeight)
@@ -1282,7 +1259,7 @@ class MainActivity : ComponentActivity() {
                                                     .add(cutoutInsets.only(WindowInsetsSides.Start + WindowInsetsSides.End))
                                             },
                                         )
-                                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                                        .padding(horizontal = 16.dp, vertical = 8.dp),
                                 ) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
@@ -1295,156 +1272,70 @@ class MainActivity : ComponentActivity() {
                                                     Modifier.fillMaxWidth()
                                                 },
                                             )
-                                            .height(54.dp)
-                                            .liquidGlass(
-                                                shape = RoundedCornerShape(16.dp),
-                                                tintColor = if (pureBlack) Color(0xFF040407) else Color(0xFF0A0C13),
-                                                tintAlpha = 0.50f,
-                                                accentColor = accent,
-                                                accentGlowAlpha = 0.14f,
-                                                borderWidth = 1.dp,
-                                                highlightAlpha = 0.34f,
-                                                blurBackdrop = true,
-                                                blurRadius = 28.dp,
-                                            )
-                                            .padding(start = 16.dp, end = 8.dp),
+                                            .height(50.dp),
                                     ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(8.dp)
-                                                    .clip(CircleShape)
-                                                    .background(accent),
-                                            )
-                                            Text(
-                                                text = currentTitleRes?.let { stringResource(it) } ?: "",
-                                                color = Color.White,
-                                                fontSize = 20.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                letterSpacing = (-0.3).sp,
-                                            )
-                                        }
+                                        Text(
+                                            text = currentTitleRes?.let { stringResource(it) } ?: "",
+                                            color = Color.White.copy(alpha = 0.70f),
+                                            fontSize = 35.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            letterSpacing = (-0.5).sp,
+                                        )
 
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                                         ) {
-                                            if (showHistoryButton) {
-                                                Box(
-                                                    contentAlignment = Alignment.Center,
-                                                    modifier = Modifier
-                                                        .size(38.dp)
-                                                        .liquidGlass(
-                                                            shape = CircleShape,
-                                                            tintColor = Color(0xFF121520),
-                                                            tintAlpha = 0.42f,
-                                                            accentColor = accent,
-                                                            accentGlowAlpha = 0.12f,
-                                                            borderWidth = 0.8.dp,
-                                                            highlightAlpha = 0.30f,
-                                                        )
-                                                        .clickable { navController.navigate("history") },
-                                                ) {
+                                            if (currentRoute == Screens.Library.route) {
+                                                IconButton(onClick = { navController.navigate("stats") }) {
                                                     Icon(
-                                                        painter = painterResource(R.drawable.history),
-                                                        contentDescription = stringResource(R.string.history),
-                                                        tint = Color.White.copy(alpha = 0.92f),
-                                                        modifier = Modifier.size(20.dp),
+                                                        painter = painterResource(R.drawable.stats),
+                                                        contentDescription = stringResource(R.string.stats),
+                                                        tint = appleRed,
+                                                        modifier = Modifier.size(22.dp),
                                                     )
                                                 }
-                                            }
-                                            Box(
-                                                contentAlignment = Alignment.Center,
-                                                modifier = Modifier
-                                                    .size(38.dp)
-                                                    .liquidGlass(
-                                                        shape = CircleShape,
-                                                        tintColor = Color(0xFF121520),
-                                                        tintAlpha = 0.42f,
-                                                        accentColor = accent,
-                                                        accentGlowAlpha = 0.12f,
-                                                        borderWidth = 0.8.dp,
-                                                        highlightAlpha = 0.30f,
-                                                    )
-                                                    .clickable { navController.navigate("stats") },
-                                            ) {
-                                                Icon(
-                                                    painter = painterResource(R.drawable.stats),
-                                                    contentDescription = stringResource(R.string.stats),
-                                                    tint = Color.White.copy(alpha = 0.92f),
-                                                    modifier = Modifier.size(20.dp),
-                                                )
-                                            }
-                                            if (listenTogetherInTopBar) {
-                                                Box(
-                                                    contentAlignment = Alignment.Center,
-                                                    modifier = Modifier
-                                                        .size(38.dp)
-                                                        .liquidGlass(
-                                                            shape = CircleShape,
-                                                            tintColor = Color(0xFF121520),
-                                                            tintAlpha = 0.42f,
-                                                            accentColor = accent,
-                                                            accentGlowAlpha = 0.12f,
-                                                            borderWidth = 0.8.dp,
-                                                            highlightAlpha = 0.30f,
-                                                        )
-                                                        .clickable { navController.navigate("listen_together_from_topbar") },
-                                                ) {
-                                                    Icon(
-                                                        painter = painterResource(R.drawable.group_outlined),
-                                                        contentDescription = stringResource(R.string.together),
-                                                        tint = Color.White.copy(alpha = 0.92f),
-                                                        modifier = Modifier.size(20.dp),
-                                                    )
-                                                }
-                                            }
-                                            Box(
-                                                contentAlignment = Alignment.Center,
-                                                modifier = Modifier
-                                                    .size(38.dp)
-                                                    .liquidGlass(
-                                                        shape = CircleShape,
-                                                        tintColor = Color(0xFF121520),
-                                                        tintAlpha = 0.42f,
-                                                        accentColor = accent,
-                                                        accentGlowAlpha = 0.16f,
-                                                        borderWidth = 0.85.dp,
-                                                        highlightAlpha = 0.32f,
-                                                    )
-                                                    .clickable { showAccountDialog = true },
-                                            ) {
-                                                BadgedBox(badge = {
-                                                    if (Updater.isUpdateAvailable(BuildConfig.BASE_VERSION_NAME, latestVersionName)) {
-                                                        Badge()
-                                                    }
-                                                }) {
-                                                    if (accountImageUrl != null) {
-                                                        AsyncImage(
-                                                            model = accountImageUrl,
-                                                            contentDescription = stringResource(R.string.account),
-                                                            modifier =
-                                                                Modifier
-                                                                    .size(26.dp)
-                                                                    .clip(CircleShape),
-                                                        )
-                                                    } else if (ltUsername.isNotBlank()) {
-                                                        PeekAvatar(
-                                                            name = ltUsername,
-                                                            modifier = Modifier.size(26.dp),
-                                                            contentDescription = stringResource(R.string.account),
-                                                        )
-                                                    } else {
+                                                if (listenTogetherInTopBar) {
+                                                    IconButton(onClick = { navController.navigate("listen_together_from_topbar") }) {
                                                         Icon(
-                                                            painter = painterResource(R.drawable.account),
-                                                            contentDescription = stringResource(R.string.account),
-                                                            tint = Color.White.copy(alpha = 0.92f),
+                                                            painter = painterResource(R.drawable.group_outlined),
+                                                            contentDescription = stringResource(R.string.together),
+                                                            tint = appleRed,
                                                             modifier = Modifier.size(22.dp),
                                                         )
                                                     }
+                                                }
+                                                IconButton(onClick = { navController.navigate("settings") }) {
+                                                    BadgedBox(badge = {
+                                                        if (Updater.isUpdateAvailable(BuildConfig.BASE_VERSION_NAME, latestVersionName)) {
+                                                            Badge()
+                                                        }
+                                                    }) {
+                                                        Icon(
+                                                            painter = painterResource(R.drawable.settings),
+                                                            contentDescription = stringResource(R.string.settings),
+                                                            tint = appleRed,
+                                                            modifier = Modifier.size(22.dp),
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                            IconButton(onClick = { showSiriOverlay = true }) {
+                                                if (accountImageUrl != null) {
+                                                    AsyncImage(
+                                                        model = accountImageUrl,
+                                                        contentDescription = stringResource(R.string.search),
+                                                        modifier =
+                                                            Modifier
+                                                                .size(34.dp)
+                                                                .clip(CircleShape),
+                                                    )
+                                                } else {
+                                                    androidx.compose.foundation.Image(
+                                                        painter = painterResource(R.drawable.apple_music_logo),
+                                                        contentDescription = stringResource(R.string.search),
+                                                        modifier = Modifier.size(42.dp),
+                                                    )
                                                 }
                                             }
                                         }
@@ -1619,7 +1510,6 @@ class MainActivity : ComponentActivity() {
                         modifier =
                             Modifier
                                 .fillMaxSize()
-                                .nestedScroll(scrollHideNestedConnection)
                                 .nestedScroll(topAppBarScrollBehavior.nestedScrollConnection),
                     ) {
                         Row(Modifier.fillMaxSize()) {
@@ -1668,12 +1558,13 @@ class MainActivity : ComponentActivity() {
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .hazeSource(state = contentHazeState, zIndex = 1f),
+                                    .hazeSource(state = bottomBarHazeState),
                             ) {
                                 CompositionLocalProvider(
                                     LocalPlayerAwareWindowInsets provides detailPlayerAwareWindowInsets,
                                     com.sakayori.music.ui.component.LocalUnderlayOccluded provides isPlayerSheetExpanded,
-                                    LocalLiquidHazeState provides null,
+                                    LocalLiquidHazeState provides bottomBarHazeState,
+                                    LocalNetworkSurface provides SurfaceNetworkPriority.resolveRouteSurface(currentRoute),
                                 ) {
                                 // NavHost with animations (Material 3 Expressive style)
                                 NavHost(
@@ -1762,30 +1653,13 @@ class MainActivity : ComponentActivity() {
                         modifier = Modifier.align(Alignment.BottomCenter),
                     )
 
-                    // Subtle top status-bar gradient scrim so status icons remain crisp while scrolling
-                    Box(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .height(WindowInsets.systemBars.asPaddingValues().calculateTopPadding() + 8.dp)
-                                .align(Alignment.TopCenter)
-                                .background(
-                                    Brush.verticalGradient(
-                                        colors = listOf(
-                                            Color.Black.copy(alpha = 0.72f),
-                                            Color.Transparent,
-                                        ),
-                                    ),
-                                ),
-                    )
-
-                    if (showAccountDialog) {
-                        AccountSettingsDialog(
-                            onDismiss = {
-                                showAccountDialog = false
-                                homeViewModel.refresh()
+                    if (showSiriOverlay) {
+                        SiriVoiceSearchOverlay(
+                            onDismiss = { showSiriOverlay = false },
+                            onSearch = { searchQuery ->
+                                showSiriOverlay = false
+                                onSearch(searchQuery)
                             },
-                            latestVersionName = latestVersionName,
                         )
                     }
 
@@ -1938,6 +1812,75 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
+                    }
+                    AnimatedVisibility(
+                        visible = !showSplash && !onboardingCompleted,
+                        enter = fadeIn(tween(220)),
+                        exit = fadeOut(tween(280)),
+                    ) {
+                        com.sakayori.music.ui.screens.OnboardingScreen(
+                            onFinish = { onboardingCompleted = true },
+                        )
+                    }
+                    if (!showSplash && onboardingCompleted && showLockScreenPermissionDialog) {
+                        AlertDialog(
+                            onDismissRequest = {
+                                getSharedPreferences("lock_screen_prefs", MODE_PRIVATE)
+                                    .edit()
+                                    .putBoolean("prompted_lock_perm", true)
+                                    .apply()
+                                showLockScreenPermissionDialog = false
+                            },
+                            title = { Text("Lock Screen Player Permission") },
+                            text = {
+                                Text("To show the Aura Island player on your lock screen even when the app is closed or minimized, allow Full-screen notifications or Display over other apps.")
+                            },
+                            confirmButton = {
+                                TextButton(
+                                    onClick = {
+                                        getSharedPreferences("lock_screen_prefs", MODE_PRIVATE)
+                                            .edit()
+                                            .putBoolean("prompted_lock_perm", true)
+                                            .apply()
+                                        showLockScreenPermissionDialog = false
+                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                                            runCatching {
+                                                startActivity(
+                                                    Intent(
+                                                        android.provider.Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
+                                                        "package:$packageName".toUri(),
+                                                    ),
+                                                )
+                                            }.onFailure {
+                                                runCatching {
+                                                    startActivity(
+                                                        Intent(
+                                                            android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                                            "package:$packageName".toUri(),
+                                                        ),
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    },
+                                ) {
+                                    Text("Allow")
+                                }
+                            },
+                            dismissButton = {
+                                TextButton(
+                                    onClick = {
+                                        getSharedPreferences("lock_screen_prefs", MODE_PRIVATE)
+                                            .edit()
+                                            .putBoolean("prompted_lock_perm", true)
+                                            .apply()
+                                        showLockScreenPermissionDialog = false
+                                    },
+                                ) {
+                                    Text("Later")
+                                }
+                            },
+                        )
                     }
                     AnimatedVisibility(
                         visible = showSplash,

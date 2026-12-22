@@ -13,7 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 object YouTubeLyricsProvider : LyricsProvider {
-    override val name = "YouTube Music"
+    override val name = "AURA Music"
 
     override fun isEnabled(context: Context) = true
 

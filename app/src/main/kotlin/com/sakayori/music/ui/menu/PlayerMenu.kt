@@ -5,6 +5,9 @@
 
 package com.sakayori.music.ui.menu
 
+import android.app.SearchManager
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.media.audiofx.AudioEffect
@@ -33,6 +36,8 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -47,6 +52,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -67,12 +74,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.net.toUri
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.media3.common.C
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.exoplayer.offline.Download
@@ -85,23 +94,35 @@ import com.sakayori.music.LocalDownloadUtil
 import com.sakayori.music.LocalListenTogetherManager
 import com.sakayori.music.LocalPlayerConnection
 import com.sakayori.music.R
+import com.sakayori.music.constants.AiProviderKey
+import com.sakayori.music.constants.DeeplApiKey
 import com.sakayori.music.constants.ListItemHeight
+import com.sakayori.music.constants.OpenRouterApiKey
+import com.sakayori.music.constants.RespectAgentPositioningKey
+import com.sakayori.music.constants.ShowIntervalIndicatorKey
 import com.sakayori.music.constants.VarispeedKey
+import com.sakayori.music.db.entities.LyricsEntity
+import com.sakayori.music.db.entities.Song
+import com.sakayori.music.db.entities.SongEntity
+import com.sakayori.music.db.entities.SpeedDialItem
 import com.sakayori.music.listentogether.ConnectionState
 import com.sakayori.music.listentogether.ListenTogetherEvent
+import com.sakayori.music.lyrics.LyricsTranslationHelper
+import com.sakayori.music.lyrics.LyricsUtils
 import com.sakayori.music.models.MediaMetadata
 import com.sakayori.music.playback.ExoDownloadService
-import com.sakayori.music.db.entities.Song
-import com.sakayori.music.db.entities.SpeedDialItem
 import com.sakayori.music.ui.component.BottomSheetState
+import com.sakayori.music.ui.component.DefaultDialog
 import com.sakayori.music.ui.component.ListDialog
 import com.sakayori.music.ui.component.Material3MenuGroup
 import com.sakayori.music.ui.component.Material3MenuItemData
 import com.sakayori.music.ui.component.NewAction
 import com.sakayori.music.ui.component.NewActionGrid
 import com.sakayori.music.ui.component.PeekAvatar
+import com.sakayori.music.ui.component.TextFieldDialog
 import com.sakayori.music.ui.component.VolumeSlider
 import com.sakayori.music.utils.rememberPreference
+import com.sakayori.music.viewmodels.LyricsMenuViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlin.math.log2
@@ -114,6 +135,10 @@ fun PlayerMenu(
     playerBottomSheetState: BottomSheetState,
     isQueueTrigger: Boolean? = false,
     onShowDetailsDialog: () -> Unit,
+    onShowSleepTimer: (() -> Unit)? = null,
+    lyricsProvider: (() -> LyricsEntity?)? = null,
+    songProvider: (() -> SongEntity?)? = null,
+    onShowOffsetDialog: (() -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
     mediaMetadata ?: return
@@ -675,6 +700,40 @@ fun PlayerMenu(
             Material3MenuGroup(
                 items =
                     buildList {
+                        if (isQueueTrigger != true && onShowSleepTimer != null) {
+                            val sleepTimerEnabled = playerConnection.service.sleepTimer?.isActive == true
+                            add(
+                                Material3MenuItemData(
+                                    title = {
+                                        Text(
+                                            text =
+                                                if (sleepTimerEnabled) {
+                                                    stringResource(R.string.sleep_timer) + " (Active)"
+                                                } else {
+                                                    stringResource(R.string.sleep_timer)
+                                                },
+                                        )
+                                    },
+                                    description =
+                                        if (sleepTimerEnabled) {
+                                            { Text(text = "Tap to turn off sleep timer") }
+                                        } else {
+                                            null
+                                        },
+                                    icon = {
+                                        Icon(
+                                            painter = painterResource(R.drawable.apple_moon),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(24.dp),
+                                        )
+                                    },
+                                    onClick = {
+                                        onDismiss()
+                                        onShowSleepTimer()
+                                    },
+                                ),
+                            )
+                        }
                         add(
                             Material3MenuItemData(
                                 title = { Text(text = stringResource(R.string.details)) },
@@ -759,6 +818,445 @@ fun PlayerMenu(
                     },
             )
         }
+
+        if (onShowOffsetDialog != null && lyricsProvider != null && songProvider != null) {
+            item { Spacer(modifier = Modifier.height(12.dp)) }
+
+            item {
+                UnifiedLyricsMenuSection(
+                    mediaMetadata = mediaMetadata,
+                    lyricsProvider = lyricsProvider,
+                    songProvider = songProvider,
+                    onShowOffsetDialog = onShowOffsetDialog,
+                    onDismiss = onDismiss,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun UnifiedLyricsMenuSection(
+    mediaMetadata: MediaMetadata,
+    lyricsProvider: () -> LyricsEntity?,
+    songProvider: () -> SongEntity?,
+    onShowOffsetDialog: () -> Unit,
+    onDismiss: () -> Unit,
+    viewModel: LyricsMenuViewModel = hiltViewModel(),
+) {
+    val context = LocalContext.current
+    val database = LocalDatabase.current
+
+    val openRouterApiKey by rememberPreference(OpenRouterApiKey, "")
+    val deeplApiKey by rememberPreference(DeeplApiKey, "")
+    val aiProvider by rememberPreference(AiProviderKey, "OpenRouter")
+    var respectAgentPositioning by rememberPreference(RespectAgentPositioningKey, true)
+    var showIntervalIndicator by rememberPreference(ShowIntervalIndicatorKey, true)
+    val hasApiKey = if (aiProvider == "DeepL") deeplApiKey.isNotBlank() else openRouterApiKey.isNotBlank()
+    val hasTranslations by LyricsTranslationHelper.hasActiveTranslations.collectAsStateWithLifecycle()
+
+    var showEditDialog by rememberSaveable { mutableStateOf(false) }
+    if (showEditDialog) {
+        TextFieldDialog(
+            onDismiss = { showEditDialog = false },
+            icon = { Icon(painter = painterResource(R.drawable.edit), contentDescription = null) },
+            title = { Text(text = mediaMetadata.title) },
+            initialTextFieldValue = TextFieldValue(lyricsProvider()?.lyrics.orEmpty()),
+            singleLine = false,
+            onDone = {
+                database.query {
+                    upsert(
+                        LyricsEntity(
+                            id = mediaMetadata.id,
+                            lyrics = it,
+                            provider = lyricsProvider()?.provider ?: "Manual",
+                        ),
+                    )
+                }
+            },
+        )
+    }
+
+    var showSearchDialog by rememberSaveable { mutableStateOf(false) }
+    var showSearchResultDialog by rememberSaveable { mutableStateOf(false) }
+    val (titleField, onTitleFieldChange) = rememberSaveable(showSearchDialog, stateSaver = TextFieldValue.Saver) {
+        mutableStateOf(TextFieldValue(text = mediaMetadata.title))
+    }
+    val (artistField, onArtistFieldChange) = rememberSaveable(showSearchDialog, stateSaver = TextFieldValue.Saver) {
+        mutableStateOf(TextFieldValue(text = mediaMetadata.artists.joinToString { it.name }))
+    }
+    val isNetworkAvailable by viewModel.isNetworkAvailable.collectAsStateWithLifecycle()
+
+    if (showSearchDialog) {
+        DefaultDialog(
+            modifier = Modifier.verticalScroll(rememberScrollState()),
+            onDismiss = { showSearchDialog = false },
+            icon = { Icon(painter = painterResource(R.drawable.search), contentDescription = null) },
+            title = { Text(stringResource(R.string.search_lyrics)) },
+            buttons = {
+                TextButton(onClick = { showSearchDialog = false }) {
+                    Text(stringResource(android.R.string.cancel))
+                }
+                Spacer(Modifier.width(8.dp))
+                TextButton(
+                    onClick = {
+                        showSearchDialog = false
+                        onDismiss()
+                        try {
+                            context.startActivity(
+                                Intent(Intent.ACTION_WEB_SEARCH).apply {
+                                    putExtra(SearchManager.QUERY, "${artistField.text} ${titleField.text} lyrics")
+                                },
+                            )
+                        } catch (_: Exception) {
+                        }
+                    },
+                ) {
+                    Text(stringResource(R.string.search_online))
+                }
+                Spacer(Modifier.width(8.dp))
+                TextButton(
+                    onClick = {
+                        viewModel.search(
+                            mediaMetadata.id,
+                            titleField.text,
+                            artistField.text,
+                            mediaMetadata.duration,
+                            mediaMetadata.album?.title,
+                        )
+                        showSearchResultDialog = true
+                        if (!isNetworkAvailable) {
+                            Toast.makeText(context, context.getString(R.string.error_no_internet), Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                ) {
+                    Text(stringResource(android.R.string.ok))
+                }
+            },
+        ) {
+            OutlinedTextField(
+                value = titleField,
+                onValueChange = onTitleFieldChange,
+                singleLine = true,
+                label = { Text(stringResource(R.string.song_title)) },
+            )
+            Spacer(Modifier.height(12.dp))
+            OutlinedTextField(
+                value = artistField,
+                onValueChange = onArtistFieldChange,
+                singleLine = true,
+                label = { Text(stringResource(R.string.song_artists)) },
+            )
+        }
+    }
+
+    if (showSearchResultDialog) {
+        val results by viewModel.results.collectAsStateWithLifecycle()
+        val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
+        var expandedItemIndex by rememberSaveable { mutableIntStateOf(-1) }
+
+        ListDialog(onDismiss = { showSearchResultDialog = false }) {
+            items(results.indices.toList()) { index ->
+                val result = results[index]
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            onDismiss()
+                            viewModel.cancelSearch()
+                            database.query {
+                                upsert(
+                                    LyricsEntity(
+                                        id = mediaMetadata.id,
+                                        lyrics = result.lyrics,
+                                        provider = result.providerName,
+                                    ),
+                                )
+                            }
+                        }
+                        .padding(12.dp),
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = result.lyrics,
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = if (index == expandedItemIndex) Int.MAX_VALUE else 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(bottom = 4.dp),
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = result.providerName,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.secondary,
+                                maxLines = 1,
+                            )
+                            if (result.lyrics.startsWith("[")) {
+                                Icon(
+                                    painter = painterResource(R.drawable.sync),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.secondary,
+                                    modifier = Modifier.padding(start = 4.dp).size(18.dp),
+                                )
+                            }
+                        }
+                    }
+                    IconButton(onClick = { expandedItemIndex = if (expandedItemIndex == index) -1 else index }) {
+                        Icon(
+                            painter = painterResource(if (index == expandedItemIndex) R.drawable.expand_less else R.drawable.expand_more),
+                            contentDescription = null,
+                        )
+                    }
+                }
+            }
+            if (isLoading) {
+                item {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxWidth()) {
+                        CircularProgressIndicator()
+                    }
+                }
+            }
+            if (!isLoading && results.isEmpty()) {
+                item {
+                    Text(
+                        text = stringResource(R.string.lyrics_not_found),
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        }
+    }
+
+    var isRomanized by remember(songProvider()) { mutableStateOf(songProvider()?.romanizeLyrics ?: true) }
+    val lyricsOffset = songProvider()?.lyricsOffset ?: 0
+
+    Column {
+        NewActionGrid(
+            actions = listOf(
+                NewAction(
+                    icon = {
+                        Icon(
+                            painter = painterResource(R.drawable.edit),
+                            contentDescription = null,
+                            modifier = Modifier.size(28.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    },
+                    text = stringResource(R.string.edit),
+                    onClick = { showEditDialog = true },
+                ),
+                NewAction(
+                    icon = {
+                        Icon(
+                            painter = painterResource(R.drawable.cached),
+                            contentDescription = null,
+                            modifier = Modifier.size(28.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    },
+                    text = stringResource(R.string.refetch),
+                    onClick = {
+                        onDismiss()
+                        viewModel.refetchLyrics(mediaMetadata, lyricsProvider())
+                    },
+                ),
+                NewAction(
+                    icon = {
+                        Icon(
+                            painter = painterResource(R.drawable.search),
+                            contentDescription = null,
+                            modifier = Modifier.size(28.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    },
+                    text = stringResource(R.string.search),
+                    onClick = { showSearchDialog = true },
+                ),
+                NewAction(
+                    icon = {
+                        Icon(
+                            painter = painterResource(R.drawable.content_copy),
+                            contentDescription = null,
+                            modifier = Modifier.size(28.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    },
+                    text = stringResource(R.string.copy),
+                    onClick = {
+                        lyricsProvider()?.lyrics?.let { lyrics ->
+                            val plainLyrics = if (lyrics.startsWith("[")) {
+                                LyricsUtils.parseLyrics(lyrics).joinToString("\n") { it.text }
+                            } else {
+                                lyrics
+                            }
+                            val clipboard = context.getSystemService("clipboard") as ClipboardManager
+                            val clip = ClipData.newPlainText("Lyrics", plainLyrics)
+                            clipboard.setPrimaryClip(clip)
+                            Toast.makeText(context, R.string.copied_to_clipboard, Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                ),
+            ),
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 12.dp),
+            columns = 4,
+        )
+
+        Material3MenuGroup(
+            items = buildList {
+                if (hasApiKey) {
+                    add(
+                        Material3MenuItemData(
+                            title = { Text(stringResource(R.string.ai_lyrics_translation)) },
+                            icon = { Icon(painter = painterResource(R.drawable.translate), contentDescription = null) },
+                            onClick = {
+                                if (hasTranslations) {
+                                    lyricsProvider()?.let { lyrics ->
+                                        val clearedLyrics = LyricsTranslationHelper.clearTranslations(lyrics)
+                                        database.query { upsert(clearedLyrics) }
+                                        LyricsTranslationHelper.triggerClearTranslations()
+                                    }
+                                } else {
+                                    LyricsTranslationHelper.triggerManualTranslation()
+                                }
+                            },
+                            trailingContent = {
+                                Switch(
+                                    checked = hasTranslations,
+                                    onCheckedChange = { newCheckedState ->
+                                        if (newCheckedState) {
+                                            LyricsTranslationHelper.triggerManualTranslation()
+                                        } else {
+                                            lyricsProvider()?.let { lyrics ->
+                                                val clearedLyrics = LyricsTranslationHelper.clearTranslations(lyrics)
+                                                database.query { upsert(clearedLyrics) }
+                                                LyricsTranslationHelper.triggerClearTranslations()
+                                            }
+                                        }
+                                    },
+                                    thumbContent = {
+                                        Icon(
+                                            painter = painterResource(id = if (hasTranslations) R.drawable.check else R.drawable.close),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(SwitchDefaults.IconSize),
+                                        )
+                                    },
+                                    colors = SwitchDefaults.colors(
+                                        uncheckedThumbColor = MaterialTheme.colorScheme.primaryContainer,
+                                        checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                                        checkedTrackColor = MaterialTheme.colorScheme.primary,
+                                    ),
+                                )
+                            },
+                        ),
+                    )
+                }
+                add(
+                    Material3MenuItemData(
+                        title = { Text(stringResource(R.string.respect_agent_positioning)) },
+                        description = { Text(stringResource(R.string.respect_agent_positioning_desc)) },
+                        icon = { Icon(painter = painterResource(R.drawable.lyrics), contentDescription = null) },
+                        onClick = { respectAgentPositioning = !respectAgentPositioning },
+                        trailingContent = {
+                            Switch(
+                                checked = respectAgentPositioning,
+                                onCheckedChange = { respectAgentPositioning = it },
+                                thumbContent = {
+                                    Icon(
+                                        painter = painterResource(id = if (respectAgentPositioning) R.drawable.check else R.drawable.close),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(SwitchDefaults.IconSize),
+                                    )
+                                },
+                                colors = SwitchDefaults.colors(
+                                    uncheckedThumbColor = MaterialTheme.colorScheme.primaryContainer,
+                                    checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                                    checkedTrackColor = MaterialTheme.colorScheme.primary,
+                                ),
+                            )
+                        },
+                    ),
+                )
+                add(
+                    Material3MenuItemData(
+                        title = { Text(stringResource(R.string.show_interval_indicator)) },
+                        description = { Text(stringResource(R.string.show_interval_indicator_desc)) },
+                        icon = { Icon(painter = painterResource(R.drawable.lyrics), contentDescription = null) },
+                        onClick = { showIntervalIndicator = !showIntervalIndicator },
+                        trailingContent = {
+                            Switch(
+                                checked = showIntervalIndicator,
+                                onCheckedChange = { showIntervalIndicator = it },
+                                thumbContent = {
+                                    Icon(
+                                        painter = painterResource(id = if (showIntervalIndicator) R.drawable.check else R.drawable.close),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(SwitchDefaults.IconSize),
+                                    )
+                                },
+                                colors = SwitchDefaults.colors(
+                                    uncheckedThumbColor = MaterialTheme.colorScheme.primaryContainer,
+                                    checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                                    checkedTrackColor = MaterialTheme.colorScheme.primary,
+                                ),
+                            )
+                        },
+                    ),
+                )
+                add(
+                    Material3MenuItemData(
+                        title = { Text(stringResource(R.string.lyrics_offset)) },
+                        icon = { Icon(painter = painterResource(R.drawable.fast_forward), contentDescription = null) },
+                        onClick = {
+                            onDismiss()
+                            onShowOffsetDialog()
+                        },
+                        trailingContent = {
+                            Text(
+                                text = "${if (lyricsOffset >= 0) "+" else ""}${lyricsOffset}ms",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        },
+                    ),
+                )
+                add(
+                    Material3MenuItemData(
+                        title = { Text(text = stringResource(R.string.romanize_current_track)) },
+                        icon = { Icon(painter = painterResource(R.drawable.language_korean_latin), contentDescription = null) },
+                        onClick = {
+                            isRomanized = !isRomanized
+                            songProvider()?.let { song ->
+                                database.query { upsert(song.copy(romanizeLyrics = isRomanized)) }
+                            }
+                        },
+                        trailingContent = {
+                            Switch(
+                                checked = isRomanized,
+                                onCheckedChange = { newCheckedState ->
+                                    isRomanized = newCheckedState
+                                    songProvider()?.let { song ->
+                                        database.query { upsert(song.copy(romanizeLyrics = newCheckedState)) }
+                                    }
+                                },
+                                thumbContent = {
+                                    Icon(
+                                        painter = painterResource(id = if (isRomanized) R.drawable.check else R.drawable.close),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(SwitchDefaults.IconSize),
+                                    )
+                                },
+                                colors = SwitchDefaults.colors(
+                                    uncheckedThumbColor = MaterialTheme.colorScheme.primaryContainer,
+                                    checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                                    checkedTrackColor = MaterialTheme.colorScheme.primary,
+                                ),
+                            )
+                        },
+                    ),
+                )
+            },
+        )
     }
 }
 

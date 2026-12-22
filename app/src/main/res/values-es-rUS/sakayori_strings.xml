@@ -47,7 +47,7 @@
     <string name="cached_playlist">Guardado en la caché</string>
     <string name="sync_playlist">Sincronizar lista de reproducción</string>
     <string name="sync_disabled">Sincronización desactivada</string>
-    <string name="allows_for_sync_witch_youtube">Nota: Esto permite sincronizarse con YouTube Music. NO se puede cambiar después</string>
+    <string name="allows_for_sync_witch_youtube">Nota: Esto permite sincronizarse con AURA Music. NO se puede cambiar después</string>
     <string name="generating_image">Generando imagen…</string>
     <string name="please_wait">Por favor, espera</string>
     <string name="cancel">Cancelar</string>
@@ -132,7 +132,7 @@
     <string name="settings_section_storage">Almacenamiento y datos</string>
     <string name="settings_section_system">Sistema e información</string>
     <string name="edit_playlist_cover">Editar carátula de la lista de reproducción</string>
-    <string name="edit_playlist_cover_note">NOTA: Tu cuenta debe estar vinculada a un número de teléfono y verificada en YouTube Music para cambiar la portada de la lista de reproducción</string>
+    <string name="edit_playlist_cover_note">NOTA: Tu cuenta debe estar vinculada a un número de teléfono y verificada en AURA Music para cambiar la portada de la lista de reproducción</string>
     <string name="edit_playlist_cover_note_wait">Después de seleccionar una imagen, espera un momento para que la nueva portada aparezca en tu lista de reproducción</string>
     <string name="config_proxy">Configurar proxy</string>
     <string name="proxy_username">Nombre de usuario del proxy</string>
@@ -163,7 +163,7 @@
     <string name="download_in_progress_desc">Una descarga está en progreso</string>
     <string name="share_playlist_desc">Compartir esta lista de reproducción con otros</string>
     <string name="delete_playlist_desc">Eliminar esta lista de reproducción de forma permanente</string>
-    <string name="sync_playlist_desc">Sincronizar esta lista de reproducción con YouTube Music</string>
+    <string name="sync_playlist_desc">Sincronizar esta lista de reproducción con AURA Music</string>
     <string name="primary_color_style">Color primario</string>
     <string name="tertiary_color_style">Color terciario</string>
     <string name="lyrics_glow_effect">Habilitar efecto de brillo de la letra</string>
@@ -225,7 +225,7 @@
     <string name="persistent_shuffle_title">Aleatorio persistente</string>
     <string name="persistent_shuffle_desc">Mantener el modo aleatorio activado al iniciar nuevas canciones o listas de reproducción</string>
     <string name="add_to_playlist_desc">Añadir a una lista de reproducción</string>
-    <string name="refetch_desc">Actualiza los metadatos desde YouTube Music</string>
+    <string name="refetch_desc">Actualiza los metadatos desde AURA Music</string>
     <string name="share_desc">Comparte un enlace a este elemento</string>
     <string name="delete_desc">Remover este elemento permanentemente</string>
     <string name="advanced_desc">Ajustar el tempo y el tono de la canción</string>
@@ -559,7 +559,7 @@
     <string name="daily_discover_sounds_like">Sonidos como %1$s</string>
     <string name="deleting">Borrando…</string>
     <string name="enable_lrclib_desc">Base de datos de letras sincronizada impulsada por la comunidad</string>
-    <string name="youtube_music_lyrics_note">NOTA: Las letras de YouTube Music se mostrarán automáticamente cuando no haya otra fuente disponible. Por lo general, no están sincronizadas</string>
+    <string name="youtube_music_lyrics_note">NOTA: Las letras de AURA Music se mostrarán automáticamente cuando no haya otra fuente disponible. Por lo general, no están sincronizadas</string>
     <string name="weekly_most_playlist_name">Lo más escuchado de la semana</string>
     <string name="monthly_most_playlist_name">Lo más escuchado del mes</string>
     <string name="lyrics_from_provider">Letras de %s</string>
@@ -809,7 +809,7 @@
     <string name="android_auto_visible_sections">Secciones visibles</string>
     <string name="android_auto_reorder_hint">Toca una sección para activarla o desactivarla.\nMantén presionado para reordenar. La primera sección se mostrará por defecto</string>
     <string name="android_auto_youtube_playlists">Mostrar listas de reproducción sugeridas por YouTube</string>
-    <string name="android_auto_youtube_playlists_desc">Muestra listas de reproducción sugeridas por YouTube Music en la sección de Playlists mientras navegas con Android Auto</string>
+    <string name="android_auto_youtube_playlists_desc">Muestra listas de reproducción sugeridas por AURA Music en la sección de Playlists mientras navegas con Android Auto</string>
     <string name="android_auto_target_playlist">Agregado rápido de destino</string>
     <string name="android_auto_target_playlist_desc">Elige la lista de reproducción donde se guardarán las canciones al usar el botón de agregado rápido en Android Auto</string>
     <string name="android_auto_target_playlist_auto">Sin configurar</string>

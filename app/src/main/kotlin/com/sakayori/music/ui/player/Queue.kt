@@ -6,16 +6,28 @@
 package com.sakayori.music.ui.player
 
 import android.annotation.SuppressLint
+import android.bluetooth.BluetoothA2dp
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
+import android.os.Build
+import androidx.core.content.ContextCompat
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
@@ -65,6 +77,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
@@ -81,17 +94,26 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -100,12 +122,19 @@ import androidx.datastore.preferences.core.edit
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.exoplayer.source.ShuffleOrder.DefaultShuffleOrder
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import com.sakayori.music.LocalArtistNameAliases
 import com.sakayori.music.LocalNavController
 import com.sakayori.music.LocalListenTogetherManager
 import com.sakayori.music.LocalPlayerConnection
 import com.sakayori.music.R
+import com.sakayori.music.constants.AutoplayKey
+import com.sakayori.music.constants.CropAlbumArtKey
+import com.sakayori.music.constants.CrossfadeEnabledKey
 import com.sakayori.music.constants.ListItemHeight
 import com.sakayori.music.constants.PlayerBackgroundStyle
+import com.sakayori.music.constants.PlayerHorizontalPadding
 import com.sakayori.music.constants.QueueEditLockKey
 import com.sakayori.music.constants.UseNewPlayerDesignKey
 import com.sakayori.music.extensions.getQueueWindows
@@ -120,18 +149,30 @@ import com.sakayori.music.ui.component.BottomSheetState
 import com.sakayori.music.ui.component.LocalBottomSheetPageState
 import com.sakayori.music.ui.component.LocalMenuState
 import com.sakayori.music.ui.component.MediaMetadataListItem
+import com.sakayori.music.ui.component.PlayingIndicatorBox
 import com.sakayori.music.ui.menu.PlayerMenu
 import com.sakayori.music.ui.menu.QueueMenu
 import com.sakayori.music.ui.menu.SelectionMediaMetadataMenu
 import com.sakayori.music.ui.utils.ShowMediaInfo
+import com.sakayori.music.ui.theme.LiquidGlassTokens
 import com.sakayori.music.ui.theme.glassBackground
 import com.sakayori.music.ui.theme.LocalLiquidHazeState
 import com.sakayori.music.ui.theme.liquidGlass
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
+import com.sakayori.music.utils.ArtistNameAliases
 import com.sakayori.music.utils.dataStore
+import com.sakayori.music.utils.joinToArtistString
+import com.sakayori.music.ui.utils.resize
+import com.sakayori.music.utils.LocalNetworkSurface
+import com.sakayori.music.utils.NetworkSurface
+import com.sakayori.music.utils.SurfaceNetworkPriority
 import com.sakayori.music.utils.makeTimeString
 import com.sakayori.music.utils.rememberPreference
+import com.sakayori.music.utils.rememberSurfaceImageRequest
 import com.sakayori.music.utils.safeDataStoreEdit
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -163,8 +204,11 @@ fun Queue(
     iconButtonColor: Color,
     pureBlack: Boolean,
     showInlineLyrics: Boolean,
+    showInlineQueue: Boolean = false,
     playerBackground: PlayerBackgroundStyle = PlayerBackgroundStyle.DEFAULT,
+    gradientColors: List<Color> = emptyList(),
     onToggleLyrics: () -> Unit = {},
+    onToggleQueue: (() -> Unit)? = null,
 ) {
     val navController = LocalNavController.current
     val context = LocalContext.current
@@ -220,7 +264,7 @@ fun Queue(
         BackHandler(onBack = onExitSelectionMode)
     }
 
-    var locked by rememberPreference(QueueEditLockKey, defaultValue = true)
+    var locked by rememberPreference(QueueEditLockKey, defaultValue = false)
 
     val (useNewPlayerDesign, onUseNewPlayerDesignChange) =
         rememberPreference(
@@ -249,6 +293,15 @@ fun Queue(
     }
     var sleepTimerTimeLeft by remember { mutableLongStateOf(0L) }
 
+    LaunchedEffect(state.isExpanded) {
+        SurfaceNetworkPriority.setQueueExpanded(state.isExpanded)
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            SurfaceNetworkPriority.setQueueExpanded(false)
+        }
+    }
+
     LaunchedEffect(sleepTimerEnabled) {
         if (sleepTimerEnabled) {
             while (isActive) {
@@ -271,8 +324,12 @@ fun Queue(
         },
         collapsedContent = {
             if (useNewPlayerDesign) {
+                val audioOutputIconRes = rememberAudioOutputIconRes()
+                val audioManager = remember(context) {
+                    context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                }
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                     modifier =
                         Modifier
@@ -284,152 +341,72 @@ fun Queue(
                                 ),
                             ),
                 ) {
-                    val buttonSize = 40.dp
-                    val iconSize = 21.dp
-                    val dockShape = CircleShape
-
-                    Row(
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically,
+                    Box(
+                        contentAlignment = Alignment.Center,
                         modifier =
                             Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .liquidGlass(
-                                    shape = dockShape,
-                                    tintColor = Color(0xFF0D1018),
-                                    tintAlpha = 0.44f,
-                                    accentColor = Color.White,
-                                    accentGlowAlpha = 0.12f,
-                                    borderWidth = 0.95.dp,
-                                    highlightAlpha = 0.34f,
-                                    blurBackdrop = true,
+                                .size(42.dp)
+                                .clip(CircleShape)
+                                .then(
+                                    if (showInlineLyrics) {
+                                        Modifier.background(Color.White.copy(alpha = 0.22f), CircleShape)
+                                    } else {
+                                        Modifier
+                                    },
                                 )
-                                .padding(horizontal = 6.dp),
+                                .clickable { onToggleLyrics() },
                     ) {
-                        PlayerQueueButton(
-                            icon = R.drawable.apple_queue,
-                            onClick = { state.expandSoft() },
-                            isActive = false,
-                            shape = dockShape,
-                            modifier = Modifier.size(buttonSize),
-                            textButtonColor = textButtonColor,
-                            iconButtonColor = iconButtonColor,
-                            iconSize = iconSize,
-                            textBackgroundColor = TextBackgroundColor,
-                            playerBackground = playerBackground,
+                        Icon(
+                            painter = painterResource(id = R.drawable.apple_lyrics),
+                            contentDescription = stringResource(R.string.lyrics),
+                            modifier = Modifier.size(24.dp),
+                            tint = if (showInlineLyrics) Color.White else Color.White.copy(alpha = 0.85f),
                         )
+                    }
 
-                        PlayerQueueButton(
-                            icon = R.drawable.apple_moon,
-                            onClick = {
-                                if (sleepTimerEnabled) {
-                                    playerConnection.service.sleepTimer?.clear()
-                                } else {
-                                    showSleepTimerDialog = true
-                                }
-                            },
-                            isActive = sleepTimerEnabled,
-                            enabled = !isListenTogetherGuest,
-                            shape = dockShape,
-                            modifier = Modifier.size(buttonSize),
-                            textButtonColor = textButtonColor,
-                            iconButtonColor = iconButtonColor,
-                            text = if (sleepTimerEnabled) makeTimeString(sleepTimerTimeLeft) else null,
-                            iconSize = iconSize,
-                            textBackgroundColor = TextBackgroundColor,
-                            playerBackground = playerBackground,
-                        )
-
-                        val shuffleModeEnabled by playerConnection.shuffleModeEnabled.collectAsStateWithLifecycle()
-                        PlayerQueueButton(
-                            icon = R.drawable.apple_shuffle,
-                            onClick = {
-                                playerConnection.player.shuffleModeEnabled = !shuffleModeEnabled
-                            },
-                            isActive = shuffleModeEnabled,
-                            enabled = !isListenTogetherGuest,
-                            shape = dockShape,
-                            modifier = Modifier.size(buttonSize),
-                            textButtonColor = textButtonColor,
-                            iconButtonColor = iconButtonColor,
-                            iconSize = iconSize,
-                            textBackgroundColor = TextBackgroundColor,
-                            playerBackground = playerBackground,
-                        )
-
-                        PlayerQueueButton(
-                            icon = R.drawable.apple_lyrics,
-                            onClick = { onToggleLyrics() },
-                            isActive = showInlineLyrics,
-                            shape = dockShape,
-                            modifier = Modifier.size(buttonSize),
-                            textButtonColor = textButtonColor,
-                            iconButtonColor = iconButtonColor,
-                            iconSize = iconSize,
-                            textBackgroundColor = TextBackgroundColor,
-                            playerBackground = playerBackground,
-                        )
-
-                        PlayerQueueButton(
-                            icon =
-                                when (repeatMode) {
-                                    Player.REPEAT_MODE_ALL -> R.drawable.apple_repeat
-                                    Player.REPEAT_MODE_ONE -> R.drawable.apple_repeat_one
-                                    else -> R.drawable.apple_repeat
+                    val outputIconSize = if (audioOutputIconRes == R.drawable.apple_output_buds) 28.dp else 23.dp
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier =
+                            Modifier
+                                .size(42.dp)
+                                .clip(CircleShape)
+                                .clickable {
+                                    audioManager?.adjustStreamVolume(
+                                        AudioManager.STREAM_MUSIC,
+                                        AudioManager.ADJUST_SAME,
+                                        AudioManager.FLAG_SHOW_UI,
+                                    )
                                 },
-                            onClick = {
-                                playerConnection.player.toggleRepeatMode()
-                            },
-                            isActive = repeatMode != Player.REPEAT_MODE_OFF,
-                            enabled = !isListenTogetherGuest,
-                            shape = dockShape,
-                            modifier = Modifier.size(buttonSize),
-                            textButtonColor = textButtonColor,
-                            iconButtonColor = iconButtonColor,
-                            iconSize = iconSize,
-                            textBackgroundColor = TextBackgroundColor,
-                            playerBackground = playerBackground,
+                    ) {
+                        Icon(
+                            painter = painterResource(id = audioOutputIconRes),
+                            contentDescription = null,
+                            modifier = Modifier.size(outputIconSize),
+                            tint = Color.White.copy(alpha = 0.90f),
                         )
                     }
 
                     Box(
+                        contentAlignment = Alignment.Center,
                         modifier =
                             Modifier
-                                .size(48.dp)
-                                .liquidGlass(
-                                    shape = CircleShape,
-                                    tintColor = Color(0xFF0D1018),
-                                    tintAlpha = 0.44f,
-                                    accentColor = Color.White,
-                                    accentGlowAlpha = 0.12f,
-                                    borderWidth = 0.95.dp,
-                                    highlightAlpha = 0.34f,
-                                    blurBackdrop = true,
+                                .size(42.dp)
+                                .clip(CircleShape)
+                                .then(
+                                    if (showInlineQueue) {
+                                        Modifier.background(Color.White.copy(alpha = 0.22f), CircleShape)
+                                    } else {
+                                        Modifier
+                                    },
                                 )
-                                .clickable {
-                                    menuState.show {
-                                        PlayerMenu(
-                                            mediaMetadata = mediaMetadata,
-                                            playerBottomSheetState = playerBottomSheetState,
-                                            onShowDetailsDialog = {
-                                                mediaMetadata?.id?.let {
-                                                    bottomSheetPageState.show {
-                                                        ShowMediaInfo(it)
-                                                    }
-                                                }
-                                            },
-                                            onDismiss = menuState::dismiss,
-                                        )
-                                    }
-                                },
-                        contentAlignment = Alignment.Center,
+                                .clickable { onToggleQueue?.invoke() ?: state.expandSoft() },
                     ) {
                         Icon(
-                            painter = painterResource(id = R.drawable.apple_ellipsis),
-                            contentDescription = null,
-                            modifier = Modifier.size(22.dp),
-                            tint = Color.White,
+                            painter = painterResource(id = R.drawable.apple_queue),
+                            contentDescription = stringResource(R.string.queue),
+                            modifier = Modifier.size(23.dp),
+                            tint = if (showInlineQueue) Color.White else Color.White.copy(alpha = 0.90f),
                         )
                     }
                 }
@@ -684,7 +661,6 @@ fun Queue(
         val coroutineScope = rememberCoroutineScope()
 
         val lazyListState = rememberLazyListState()
-        val queueHazeState = rememberHazeState()
         val dragState = remember { QueueDragState() }
 
         fun finishDrag() {
@@ -763,13 +739,108 @@ fun Queue(
             }
         }
 
+        val activeSurface by SurfaceNetworkPriority.activeSurface.collectAsStateWithLifecycle()
+        LaunchedEffect(activeSurface, mutableQueueWindows.toList(), currentWindowIndex) {
+            if (activeSurface == NetworkSurface.QUEUE && mutableQueueWindows.isNotEmpty()) {
+                val anchor = currentWindowIndex.coerceIn(0, mutableQueueWindows.lastIndex)
+                val forward =
+                    mutableQueueWindows
+                        .drop(anchor)
+                        .mapNotNull { it.mediaItem.metadata?.thumbnailUrl?.resize(480, 480) }
+                val backward =
+                    mutableQueueWindows
+                        .take(anchor)
+                        .asReversed()
+                        .mapNotNull { it.mediaItem.metadata?.thumbnailUrl?.resize(480, 480) }
+                SurfaceNetworkPriority.prefetchOrdered(
+                    context = context,
+                    urls = (forward + backward).distinct(),
+                    surface = NetworkSurface.QUEUE,
+                    sizePx = 480,
+                    batchSize = 6,
+                )
+            }
+        }
+
+        CompositionLocalProvider(LocalNetworkSurface provides NetworkSurface.QUEUE) {
         Box(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .background(background)
-                    .hazeSource(state = queueHazeState),
+                    .background(background),
         ) {
+            when {
+                playerBackground == PlayerBackgroundStyle.BLUR && mediaMetadata?.thumbnailUrl != null -> {
+                    AnimatedContent(
+                        targetState = mediaMetadata?.thumbnailUrl,
+                        transitionSpec = {
+                            fadeIn(tween(600)).togetherWith(fadeOut(tween(600)))
+                        },
+                        label = "queueBlurBackground",
+                    ) { thumbnailUrl ->
+                        if (thumbnailUrl != null) {
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                AsyncImage(
+                                    model =
+                                        ImageRequest
+                                            .Builder(context)
+                                            .data(thumbnailUrl)
+                                            .size(100, 100)
+                                            .build(),
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier =
+                                        Modifier
+                                            .fillMaxSize()
+                                            .blur(160.dp),
+                                )
+                                Box(
+                                    modifier =
+                                        Modifier
+                                            .fillMaxSize()
+                                            .background(Color.Black.copy(alpha = 0.48f)),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                playerBackground == PlayerBackgroundStyle.GRADIENT && gradientColors.isNotEmpty() -> {
+                    AnimatedContent(
+                        targetState = gradientColors,
+                        transitionSpec = {
+                            fadeIn(tween(600)).togetherWith(fadeOut(tween(600)))
+                        },
+                        label = "queueGradientBackground",
+                    ) { colors ->
+                        val primaryHue = colors.firstOrNull() ?: MaterialTheme.colorScheme.primary
+                        val secondaryHue = colors.getOrNull(1) ?: LiquidGlassTokens.VioletAccent
+                        Box(
+                            modifier =
+                                Modifier
+                                    .fillMaxSize()
+                                    .background(LiquidGlassTokens.ObsidianVoid)
+                                    .background(
+                                        Brush.linearGradient(
+                                            colors = listOf(
+                                                primaryHue.copy(alpha = 0.68f),
+                                                secondaryHue.copy(alpha = 0.48f),
+                                            ),
+                                        ),
+                                    )
+                                    .background(
+                                        Brush.verticalGradient(
+                                            colors = listOf(
+                                                Color.Black.copy(alpha = 0.16f),
+                                                Color.Black.copy(alpha = 0.45f),
+                                                Color(0xFF030408).copy(alpha = 0.78f),
+                                            ),
+                                        ),
+                                    ),
+                        )
+                    }
+                }
+            }
             LazyColumn(
                 state = lazyListState,
                 contentPadding =
@@ -850,109 +921,64 @@ fun Queue(
                             }
                         }
 
-                        val content: @Composable () -> Unit = {
-                            Row(
-                                horizontalArrangement = Arrangement.Center,
-                                modifier = Modifier.animateItem(),
-                            ) {
-                                MediaMetadataListItem(
-                                    mediaMetadata = window.mediaItem.metadata!!,
-                                    isSelected = false,
-                                    isActive = isActive,
-                                    isPlaying = isPlaying && isActive,
-                                    trailingContent = {
-                                        if (inSelectMode) {
-                                            Checkbox(
-                                                checked = window.mediaItem.mediaId in selection,
-                                                onCheckedChange = onCheckedChange,
-                                            )
+                        val onRowClick: () -> Unit = {
+                            if (inSelectMode) {
+                                onCheckedChange(window.mediaItem.mediaId !in selection)
+                            } else if (!isListenTogetherGuest) {
+                                if (index == currentWindowIndex) {
+                                    if (isCasting) {
+                                        if (castIsPlaying) {
+                                            castHandler?.pause()
                                         } else {
-                                            if (!isListenTogetherGuest) {
-                                                IconButton(
-                                                    onClick = {
-                                                        menuState.show {
-                                                            QueueMenu(
-                                                                mediaMetadata = window.mediaItem.metadata!!,
-                                                                playerBottomSheetState = playerBottomSheetState,
-                                                                onShowDetailsDialog = {
-                                                                    window.mediaItem.mediaId.let {
-                                                                        bottomSheetPageState.show {
-                                                                            ShowMediaInfo(it)
-                                                                        }
-                                                                    }
-                                                                },
-                                                                onDismiss = menuState::dismiss,
-                                                            )
-                                                        }
-                                                    },
-                                                ) {
-                                                    Icon(
-                                                        painter = painterResource(R.drawable.more_vert),
-                                                        contentDescription = null,
-                                                    )
-                                                }
-                                            }
-                                            if (!locked && !isListenTogetherGuest) {
-                                                IconButton(
-                                                    onClick = { },
-                                                    modifier = Modifier.draggableHandle(
-                                                        onDragStarted = {
-                                                            val player = playerConnection.player
-                                                            dragState.start(
-                                                                QueueDragSnapshot(
-                                                                    player,
-                                                                    player.getQueueWindows().map { it.uid },
-                                                                    player.shuffleModeEnabled,
-                                                                ),
-                                                                window.uid,
-                                                            )
-                                                        },
-                                                        onDragStopped = ::finishDrag,
-                                                    ),
-                                                ) {
-                                                    Icon(
-                                                        painter = painterResource(R.drawable.drag_handle),
-                                                        contentDescription = null,
-                                                    )
-                                                }
-                                            }
+                                            castHandler?.play()
                                         }
-                                    },
+                                    } else {
+                                        playerConnection.togglePlayPause()
+                                    }
+                                } else {
+                                    if (isCasting) {
+                                        val mediaId = window.mediaItem.mediaId
+                                        val navigated = castHandler?.navigateToMediaIfInQueue(mediaId) ?: false
+                                        if (!navigated) {
+                                            playerConnection.player.seekToDefaultPosition(window.firstPeriodIndex)
+                                        }
+                                    } else {
+                                        playerConnection.player.seekToDefaultPosition(
+                                            window.firstPeriodIndex,
+                                        )
+                                        playerConnection.player.playWhenReady = true
+                                    }
+                                }
+                            }
+                        }
+
+                        val content: @Composable () -> Unit = {
+                            if (useNewPlayerDesign) {
+                                val meta = window.mediaItem.metadata!!
+                                val cropAlbumArt by rememberPreference(CropAlbumArtKey, false)
+                                val artistNameAliases = LocalArtistNameAliases.current
+                                val artistLine = remember(meta.artists, artistNameAliases) {
+                                    meta.artists.joinToArtistString(", ") {
+                                        ArtistNameAliases.resolve(artistNameAliases, it.id, it.name)
+                                    }
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
                                     modifier =
                                         Modifier
+                                            .animateItem()
                                             .fillMaxWidth()
-                                            .background(background)
-                                            .combinedClickable(
-                                                onClick = {
-                                                    if (inSelectMode) {
-                                                        onCheckedChange(window.mediaItem.mediaId !in selection)
-                                                    } else if (!isListenTogetherGuest) {
-                                                        if (index == currentWindowIndex) {
-                                                            if (isCasting) {
-                                                                if (castIsPlaying) {
-                                                                    castHandler?.pause()
-                                                                } else {
-                                                                    castHandler?.play()
-                                                                }
-                                                            } else {
-                                                                playerConnection.togglePlayPause()
-                                                            }
-                                                        } else {
-                                                            if (isCasting) {
-                                                                val mediaId = window.mediaItem.mediaId
-                                                                val navigated = castHandler?.navigateToMediaIfInQueue(mediaId) ?: false
-                                                                if (!navigated) {
-                                                                    playerConnection.player.seekToDefaultPosition(window.firstPeriodIndex)
-                                                                }
-                                                            } else {
-                                                                playerConnection.player.seekToDefaultPosition(
-                                                                    window.firstPeriodIndex,
-                                                                )
-                                                                playerConnection.player.playWhenReady = true
-                                                            }
-                                                        }
-                                                    }
+                                            .padding(horizontal = 12.dp, vertical = 2.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .then(
+                                                if (isActive) {
+                                                    Modifier.background(Color.White.copy(alpha = 0.12f))
+                                                } else {
+                                                    Modifier
                                                 },
+                                            )
+                                            .combinedClickable(
+                                                onClick = onRowClick,
                                                 onLongClick = {
                                                     if (!inSelectMode) {
                                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -960,8 +986,222 @@ fun Queue(
                                                         onCheckedChange(true)
                                                     }
                                                 },
-                                            ),
-                                )
+                                            )
+                                            .padding(horizontal = 8.dp, vertical = 7.dp),
+                                ) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier =
+                                            Modifier
+                                                .size(50.dp)
+                                                .clip(RoundedCornerShape(8.dp)),
+                                    ) {
+                                        AsyncImage(
+                                            model = rememberSurfaceImageRequest(data = meta.thumbnailUrl?.resize(480, 480), surface = NetworkSurface.QUEUE, sizePx = 480),
+                                            contentDescription = null,
+                                            contentScale = if (cropAlbumArt) ContentScale.Crop else ContentScale.Fit,
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+                                        PlayingIndicatorBox(
+                                            isActive = isActive,
+                                            playWhenReady = isPlaying && isActive,
+                                            color = Color.White,
+                                            modifier =
+                                                Modifier
+                                                    .fillMaxSize()
+                                                    .background(Color.Black.copy(alpha = 0.48f)),
+                                        )
+                                    }
+
+                                    Spacer(modifier = Modifier.width(12.dp))
+
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                        ) {
+                                            Text(
+                                                text = meta.title,
+                                                color = Color(0xFFF5F5F7),
+                                                fontSize = 15.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f, fill = false),
+                                            )
+                                            if (meta.explicit) {
+                                                Box(
+                                                    contentAlignment = Alignment.Center,
+                                                    modifier =
+                                                        Modifier
+                                                            .size(15.dp)
+                                                            .clip(RoundedCornerShape(3.dp))
+                                                            .background(Color.White.copy(alpha = 0.30f)),
+                                                ) {
+                                                    Text(
+                                                        text = "E",
+                                                        color = Color(0xFF141416),
+                                                        fontSize = 9.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        lineHeight = 9.sp,
+                                                    )
+                                                }
+                                            }
+                                        }
+
+                                        if (artistLine.isNotBlank()) {
+                                            Text(
+                                                text = artistLine,
+                                                color = Color.White.copy(alpha = 0.62f),
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.Normal,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+
+                                    Spacer(modifier = Modifier.width(8.dp))
+
+                                    if (inSelectMode) {
+                                        Checkbox(
+                                            checked = window.mediaItem.mediaId in selection,
+                                            onCheckedChange = onCheckedChange,
+                                        )
+                                    } else if (!isListenTogetherGuest) {
+                                        val handleModifier =
+                                            if (!locked) {
+                                                Modifier.draggableHandle(
+                                                    onDragStarted = {
+                                                        val player = playerConnection.player
+                                                        dragState.start(
+                                                            QueueDragSnapshot(
+                                                                player,
+                                                                player.getQueueWindows().map { it.uid },
+                                                                player.shuffleModeEnabled,
+                                                            ),
+                                                            window.uid,
+                                                        )
+                                                    },
+                                                    onDragStopped = ::finishDrag,
+                                                )
+                                            } else {
+                                                Modifier
+                                            }
+                                        IconButton(
+                                            onClick = {
+                                                menuState.show {
+                                                    QueueMenu(
+                                                        mediaMetadata = meta,
+                                                        playerBottomSheetState = playerBottomSheetState,
+                                                        onShowDetailsDialog = {
+                                                            window.mediaItem.mediaId.let {
+                                                                bottomSheetPageState.show {
+                                                                    ShowMediaInfo(it)
+                                                                }
+                                                            }
+                                                        },
+                                                        onDismiss = menuState::dismiss,
+                                                    )
+                                                }
+                                            },
+                                            modifier = handleModifier.size(38.dp),
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(R.drawable.apple_drag_handle),
+                                                contentDescription = null,
+                                                tint = Color.White.copy(alpha = 0.48f),
+                                                modifier = Modifier.size(22.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                            } else {
+                                Row(
+                                    horizontalArrangement = Arrangement.Center,
+                                    modifier = Modifier.animateItem(),
+                                ) {
+                                    MediaMetadataListItem(
+                                        mediaMetadata = window.mediaItem.metadata!!,
+                                        isSelected = false,
+                                        isActive = isActive,
+                                        isPlaying = isPlaying && isActive,
+                                        trailingContent = {
+                                            if (inSelectMode) {
+                                                Checkbox(
+                                                    checked = window.mediaItem.mediaId in selection,
+                                                    onCheckedChange = onCheckedChange,
+                                                )
+                                            } else {
+                                                if (!isListenTogetherGuest) {
+                                                    IconButton(
+                                                        onClick = {
+                                                            menuState.show {
+                                                                QueueMenu(
+                                                                    mediaMetadata = window.mediaItem.metadata!!,
+                                                                    playerBottomSheetState = playerBottomSheetState,
+                                                                    onShowDetailsDialog = {
+                                                                        window.mediaItem.mediaId.let {
+                                                                            bottomSheetPageState.show {
+                                                                                ShowMediaInfo(it)
+                                                                            }
+                                                                        }
+                                                                    },
+                                                                    onDismiss = menuState::dismiss,
+                                                                )
+                                                            }
+                                                        },
+                                                    ) {
+                                                        Icon(
+                                                            painter = painterResource(R.drawable.more_vert),
+                                                            contentDescription = null,
+                                                        )
+                                                    }
+                                                }
+                                                if (!locked && !isListenTogetherGuest) {
+                                                    IconButton(
+                                                        onClick = { },
+                                                        modifier = Modifier.draggableHandle(
+                                                            onDragStarted = {
+                                                                val player = playerConnection.player
+                                                                dragState.start(
+                                                                    QueueDragSnapshot(
+                                                                        player,
+                                                                        player.getQueueWindows().map { it.uid },
+                                                                        player.shuffleModeEnabled,
+                                                                    ),
+                                                                    window.uid,
+                                                                )
+                                                            },
+                                                            onDragStopped = ::finishDrag,
+                                                        ),
+                                                    ) {
+                                                        Icon(
+                                                            painter = painterResource(R.drawable.apple_drag_handle),
+                                                            contentDescription = null,
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        modifier =
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .combinedClickable(
+                                                    onClick = onRowClick,
+                                                    onLongClick = {
+                                                        if (!inSelectMode) {
+                                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                            inSelectMode = true
+                                                            onCheckedChange(true)
+                                                        }
+                                                    },
+                                                ),
+                                    )
+                                }
                             }
                         }
 
@@ -1062,8 +1302,9 @@ fun Queue(
                 }
             }
         }
+        }
 
-        CompositionLocalProvider(LocalLiquidHazeState provides queueHazeState) {
+        CompositionLocalProvider(LocalLiquidHazeState provides null) {
             val appleCrimson = Color(0xFFFA243C)
             val glassHeaderShape = RoundedCornerShape(16.dp)
             Box(
@@ -1380,6 +1621,444 @@ fun Queue(
     }
 }
 
+@Composable
+fun InlineQueueView(
+    playerBottomSheetState: BottomSheetState,
+    hazeState: HazeState? = null,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val menuState = LocalMenuState.current
+    val bottomSheetPageState = LocalBottomSheetPageState.current
+    val playerConnection = LocalPlayerConnection.current ?: return
+
+    val listenTogetherManager = LocalListenTogetherManager.current
+    val listenTogetherRoleState = listenTogetherManager?.role?.collectAsStateWithLifecycle(initialValue = RoomRole.NONE)
+    val isListenTogetherGuest = listenTogetherRoleState?.value == RoomRole.GUEST
+
+    val isPlaying by playerConnection.isEffectivelyPlaying.collectAsStateWithLifecycle()
+    val shuffleModeEnabled by playerConnection.shuffleModeEnabled.collectAsStateWithLifecycle()
+    val repeatMode by playerConnection.repeatMode.collectAsStateWithLifecycle()
+    var autoplay by rememberPreference(AutoplayKey, true)
+    var crossfadeEnabled by rememberPreference(CrossfadeEnabledKey, false)
+    val cropAlbumArt by rememberPreference(CropAlbumArtKey, false)
+
+    val queueTitle by playerConnection.queueTitle.collectAsStateWithLifecycle()
+    val queueWindows by playerConnection.queueWindows.collectAsStateWithLifecycle()
+    val currentWindowIndex by playerConnection.currentWindowIndex.collectAsStateWithLifecycle()
+    val mutableQueueWindows = remember { mutableStateListOf<Timeline.Window>() }
+    val dragState = remember { QueueDragState() }
+    val lazyListState = rememberLazyListState()
+
+    val castHandler = remember(playerConnection) {
+        runCatching { playerConnection.service.castConnectionHandler }.getOrNull()
+    }
+    val isCasting by castHandler?.isCasting?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(false) }
+    val castIsPlaying by castHandler?.castIsPlaying?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(false) }
+
+    fun finishDrag() {
+        val player = playerConnection.player
+        val windows = player.getQueueWindows()
+        val snapshot = QueueDragSnapshot(player, windows.map { it.uid }, player.shuffleModeEnabled)
+        val move = dragState.finish(snapshot)
+        if (move == null) {
+            mutableQueueWindows.clear()
+            mutableQueueWindows.addAll(windows)
+            return
+        }
+        val (from, to) = move
+        if (!snapshot.shuffled) {
+            player.moveMediaItem(from, to)
+        } else {
+            player.shuffleOrder = DefaultShuffleOrder(
+                windows.map { it.firstPeriodIndex }.toMutableList().move(from, to).toIntArray(),
+                System.currentTimeMillis(),
+            )
+        }
+    }
+
+    val reorderableState = rememberReorderableLazyListState(
+        lazyListState = lazyListState,
+    ) { from, to ->
+        dragState.move(
+            snapshot = QueueDragSnapshot(
+                playerConnection.player,
+                playerConnection.queueWindows.value.map { it.uid },
+                playerConnection.player.shuffleModeEnabled,
+            ),
+            displayedUids = mutableQueueWindows.map { it.uid },
+            fromKey = from.key,
+            toKey = to.key,
+        )?.let { (fromIndex, toIndex) ->
+            mutableQueueWindows.move(fromIndex, toIndex)
+        }
+    }
+
+    LaunchedEffect(queueWindows) {
+        val windows = playerConnection.queueWindows.value
+        val order = dragState.synchronize(
+            QueueDragSnapshot(playerConnection.player, windows.map { it.uid }, playerConnection.player.shuffleModeEnabled),
+        )
+        val byUid = windows.associateBy { it.uid }
+        mutableQueueWindows.apply {
+            clear()
+            addAll(order.mapNotNull(byUid::get))
+        }
+    }
+
+    LaunchedEffect(mutableQueueWindows.size, currentWindowIndex) {
+        if (currentWindowIndex in mutableQueueWindows.indices) {
+            lazyListState.scrollToItem(currentWindowIndex)
+        }
+    }
+
+    Column(modifier = modifier.fillMaxSize()) {
+        Spacer(modifier = Modifier.height(6.dp))
+
+        // 4 Apple-Style Glass Pill Controls: Shuffle | Repeat | Autoplay (∞) | Crossfade
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = PlayerHorizontalPadding),
+        ) {
+            InlineQueueGlassPill(
+                iconRes = R.drawable.apple_shuffle,
+                isActive = shuffleModeEnabled,
+                enabled = !isListenTogetherGuest,
+                hazeState = hazeState,
+                modifier = Modifier.weight(1f),
+                onClick = {
+                    playerConnection.player.shuffleModeEnabled = !shuffleModeEnabled
+                },
+            )
+            InlineQueueGlassPill(
+                iconRes = if (repeatMode == Player.REPEAT_MODE_ONE) R.drawable.apple_repeat_one else R.drawable.apple_repeat,
+                isActive = repeatMode != Player.REPEAT_MODE_OFF,
+                enabled = !isListenTogetherGuest,
+                hazeState = hazeState,
+                modifier = Modifier.weight(1f),
+                onClick = {
+                    playerConnection.player.toggleRepeatMode()
+                },
+            )
+            InlineQueueGlassPill(
+                iconRes = R.drawable.apple_autoplay,
+                isActive = autoplay,
+                enabled = !isListenTogetherGuest,
+                hazeState = hazeState,
+                modifier = Modifier.weight(1f),
+                onClick = {
+                    autoplay = !autoplay
+                },
+            )
+            InlineQueueGlassPill(
+                iconRes = R.drawable.apple_crossfade,
+                isActive = crossfadeEnabled,
+                enabled = true,
+                hazeState = hazeState,
+                modifier = Modifier.weight(1f),
+                onClick = {
+                    crossfadeEnabled = !crossfadeEnabled
+                },
+            )
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        // Continue Playing Header
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = PlayerHorizontalPadding),
+        ) {
+            Text(
+                text = "Continue Playing",
+                color = Color.White,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val subtitle = queueTitle?.takeIf { it.isNotBlank() }?.let {
+                if (it.startsWith("From ", ignoreCase = true)) it else "From $it"
+            }
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    color = Color.White.copy(alpha = 0.65f),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Normal,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        val currentPlayingUid = remember(currentWindowIndex, queueWindows) {
+            if (currentWindowIndex in queueWindows.indices) queueWindows[currentWindowIndex].uid else null
+        }
+        val artistNameAliases = LocalArtistNameAliases.current
+
+        LazyColumn(
+            state = lazyListState,
+            contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                .drawWithContent {
+                    drawContent()
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            0.00f to Color.Transparent,
+                            0.03f to Color.Black.copy(alpha = 0.18f),
+                            0.07f to Color.Black.copy(alpha = 0.48f),
+                            0.12f to Color.Black.copy(alpha = 0.78f),
+                            0.18f to Color.Black,
+                            0.66f to Color.Black,
+                            0.75f to Color.Black.copy(alpha = 0.84f),
+                            0.83f to Color.Black.copy(alpha = 0.56f),
+                            0.91f to Color.Black.copy(alpha = 0.26f),
+                            0.97f to Color.Black.copy(alpha = 0.08f),
+                            1.00f to Color.Transparent,
+                        ),
+                        blendMode = BlendMode.DstIn,
+                    )
+                },
+        ) {
+            itemsIndexed(
+                items = mutableQueueWindows,
+                key = { _, item -> item.uid.hashCode() },
+            ) { index, window ->
+                ReorderableItem(
+                    state = reorderableState,
+                    key = window.uid.hashCode(),
+                ) {
+                    val isActive = window.uid == currentPlayingUid
+                    val meta = window.mediaItem.metadata ?: return@ReorderableItem
+                    val artistLine = remember(meta.artists, artistNameAliases) {
+                        meta.artists.joinToArtistString(", ") {
+                            ArtistNameAliases.resolve(artistNameAliases, it.id, it.name)
+                        }
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .animateItem()
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 2.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .then(
+                                if (isActive) {
+                                    Modifier.background(Color.White.copy(alpha = 0.12f))
+                                } else {
+                                    Modifier
+                                },
+                            )
+                            .clickable {
+                                if (!isListenTogetherGuest) {
+                                    if (index == currentWindowIndex) {
+                                        if (isCasting) {
+                                            if (castIsPlaying) castHandler?.pause() else castHandler?.play()
+                                        } else {
+                                            playerConnection.togglePlayPause()
+                                        }
+                                    } else {
+                                        if (isCasting) {
+                                            val navigated = castHandler?.navigateToMediaIfInQueue(window.mediaItem.mediaId) ?: false
+                                            if (!navigated) playerConnection.player.seekToDefaultPosition(window.firstPeriodIndex)
+                                        } else {
+                                            playerConnection.player.seekToDefaultPosition(window.firstPeriodIndex)
+                                            playerConnection.player.playWhenReady = true
+                                        }
+                                    }
+                                }
+                            }
+                            .padding(horizontal = 8.dp, vertical = 7.dp),
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(RoundedCornerShape(8.dp)),
+                        ) {
+                            AsyncImage(
+                                model = rememberSurfaceImageRequest(
+                                    data = meta.thumbnailUrl?.resize(480, 480),
+                                    surface = NetworkSurface.PLAYER,
+                                    sizePx = 480,
+                                    essential = true,
+                                ),
+                                contentDescription = null,
+                                contentScale = if (cropAlbumArt) ContentScale.Crop else ContentScale.Fit,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                            PlayingIndicatorBox(
+                                isActive = isActive,
+                                playWhenReady = isPlaying && isActive,
+                                color = Color.White,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(Color.Black.copy(alpha = 0.48f)),
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.width(12.dp))
+
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                Text(
+                                    text = meta.title,
+                                    color = Color(0xFFF5F5F7),
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                )
+                                if (meta.explicit) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(15.dp)
+                                            .clip(RoundedCornerShape(3.dp))
+                                            .background(Color.White.copy(alpha = 0.30f)),
+                                    ) {
+                                        Text(
+                                            text = "E",
+                                            color = Color(0xFF141416),
+                                            fontSize = 9.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            lineHeight = 9.sp,
+                                        )
+                                    }
+                                }
+                            }
+
+                            if (artistLine.isNotBlank()) {
+                                Text(
+                                    text = artistLine,
+                                    color = Color.White.copy(alpha = 0.62f),
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Normal,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.width(8.dp))
+
+                        if (!isListenTogetherGuest) {
+                            IconButton(
+                                onClick = {
+                                    menuState.show {
+                                        QueueMenu(
+                                            mediaMetadata = meta,
+                                            playerBottomSheetState = playerBottomSheetState,
+                                            onShowDetailsDialog = {
+                                                window.mediaItem.mediaId.let {
+                                                    bottomSheetPageState.show { ShowMediaInfo(it) }
+                                                }
+                                            },
+                                            onDismiss = menuState::dismiss,
+                                        )
+                                    }
+                                },
+                                modifier = Modifier
+                                    .draggableHandle(
+                                        onDragStarted = {
+                                            val player = playerConnection.player
+                                            dragState.start(
+                                                QueueDragSnapshot(
+                                                    player,
+                                                    player.getQueueWindows().map { it.uid },
+                                                    player.shuffleModeEnabled,
+                                                ),
+                                                window.uid,
+                                            )
+                                        },
+                                        onDragStopped = ::finishDrag,
+                                    )
+                                    .size(38.dp),
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.apple_drag_handle),
+                                    contentDescription = null,
+                                    tint = Color.White.copy(alpha = 0.48f),
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun InlineQueueGlassPill(
+    iconRes: Int,
+    isActive: Boolean,
+    enabled: Boolean,
+    hazeState: HazeState?,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val shape = CircleShape
+    val activeBg = Color.White.copy(alpha = 0.85f)
+    val inactiveBg = Color.White.copy(alpha = 0.14f)
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .height(40.dp)
+            .clip(shape)
+            .then(
+                if (hazeState != null) {
+                    Modifier.hazeEffect(state = hazeState) {
+                        blurEnabled = true
+                        blurRadius = 28.dp
+                        backgroundColor = Color.Transparent
+                        tints = listOf(
+                            HazeTint(if (isActive) activeBg else inactiveBg),
+                        )
+                        noiseFactor = 0.03f
+                    }
+                } else {
+                    Modifier.background(if (isActive) activeBg else inactiveBg)
+                },
+            )
+            .background(if (isActive) activeBg else Color.White.copy(alpha = 0.06f))
+            .border(
+                width = 0.75.dp,
+                color = Color.White.copy(alpha = if (isActive) 0.55f else 0.20f),
+                shape = shape,
+            )
+            .alpha(if (enabled) 1f else 0.38f)
+            .clickable(enabled = enabled, onClick = onClick),
+    ) {
+        Icon(
+            painter = painterResource(id = iconRes),
+            contentDescription = null,
+            tint = if (isActive) Color(0xFF1C1C1E) else Color.White,
+            modifier = Modifier.size(21.dp),
+        )
+    }
+}
+
 @Suppress("UNUSED_PARAMETER")
 @Composable
 private fun PlayerQueueButton(
@@ -1443,4 +2122,85 @@ private fun PlayerQueueButton(
             )
         }
     }
+}
+
+@Composable
+private fun rememberAudioOutputIconRes(): Int {
+    val context = LocalContext.current
+    val audioManager = remember(context) {
+        context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+    }
+
+    fun resolveIcon(): Int {
+        val devices = audioManager?.getDevices(AudioManager.GET_DEVICES_OUTPUTS).orEmpty()
+        var hasBluetooth = false
+        var hasWired = false
+        for (device in devices) {
+            when (device.type) {
+                AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+                AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+                AudioDeviceInfo.TYPE_HEARING_AID -> hasBluetooth = true
+                AudioDeviceInfo.TYPE_WIRED_HEADSET,
+                AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+                AudioDeviceInfo.TYPE_USB_HEADSET,
+                AudioDeviceInfo.TYPE_USB_DEVICE,
+                AudioDeviceInfo.TYPE_LINE_ANALOG,
+                AudioDeviceInfo.TYPE_LINE_DIGITAL -> hasWired = true
+                else -> {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && (
+                            device.type == AudioDeviceInfo.TYPE_BLE_HEADSET ||
+                                device.type == AudioDeviceInfo.TYPE_BLE_SPEAKER ||
+                                device.type == AudioDeviceInfo.TYPE_BLE_BROADCAST
+                            )
+                    ) {
+                        hasBluetooth = true
+                    }
+                }
+            }
+        }
+        return when {
+            hasBluetooth -> R.drawable.apple_output_buds
+            hasWired -> R.drawable.apple_output_wired
+            else -> R.drawable.apple_output_phone
+        }
+    }
+
+    var iconRes by remember { mutableStateOf(resolveIcon()) }
+
+    DisposableEffect(context, audioManager) {
+        iconRes = resolveIcon()
+        val callback = object : AudioDeviceCallback() {
+            override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>?) {
+                iconRes = resolveIcon()
+            }
+            override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) {
+                iconRes = resolveIcon()
+            }
+        }
+        audioManager?.registerAudioDeviceCallback(callback, null)
+
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                iconRes = resolveIcon()
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(AudioManager.ACTION_HEADSET_PLUG)
+            addAction(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED)
+            addAction(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
+        }
+        ContextCompat.registerReceiver(
+            context,
+            receiver,
+            filter,
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+
+        onDispose {
+            audioManager?.unregisterAudioDeviceCallback(callback)
+            runCatching { context.unregisterReceiver(receiver) }
+        }
+    }
+
+    return iconRes
 }

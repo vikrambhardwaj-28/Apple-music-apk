@@ -55,7 +55,7 @@ fun NavigationTitle(
             .clickable(enabled = onClick != null) {
                 onClick?.invoke()
             }
-            .padding(horizontal = 12.dp, vertical = 12.dp)
+            .padding(horizontal = 14.dp, vertical = 14.dp)
     ) {
         thumbnail?.invoke()
 
@@ -66,8 +66,10 @@ fun NavigationTitle(
             label?.let { label ->
                 Text(
                     text = label,
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.55f),
                     overflow = TextOverflow.Ellipsis,
+                    maxLines = 1,
                 )
             }
 

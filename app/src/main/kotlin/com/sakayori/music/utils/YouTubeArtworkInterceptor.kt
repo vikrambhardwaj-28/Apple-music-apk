@@ -22,8 +22,13 @@ internal class YouTubeArtworkInterceptor : Interceptor {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?): Boolean = size > 128
     }
 
+    private val unavailableUrls = object : LinkedHashMap<String, Boolean>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Boolean>?): Boolean = size > 256
+    }
+
     override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
         val original = chain.request.data.toString()
+        if (!original.contains("ytimg.com/")) return chain.proceed()
         val match = thumbnailPattern.matchEntire(original) ?: return chain.proceed()
         val prefix = match.groupValues[1]
         val variant = match.groupValues[2]
@@ -34,28 +39,40 @@ internal class YouTubeArtworkInterceptor : Interceptor {
         ) >= 544
         val cacheKey = "$large:$original"
         val cached = synchronized(availableFallbacks) { availableFallbacks[cacheKey] }
-        val candidates = buildList {
-            cached?.let(::add)
-            if (!large || variant == "maxresdefault") add(original)
-            if (large || variant == "maxresdefault") add("${prefix}maxresdefault.$extension")
-            if (large && variant == "sddefault") add(original)
-            if (large || variant == "maxresdefault" || variant == "sddefault") add("${prefix}sddefault.$extension")
-            if (large && variant == "hqdefault") add(original)
-            add("${prefix}hqdefault.$extension")
-            if (large && variant == "mqdefault") add(original)
-            add("${prefix}mqdefault.$extension")
-            add(original)
-            add("${prefix}default.$extension")
-        }.distinct()
+        val candidates = ArrayList<String>(7)
+        val seen = HashSet<String>(8)
+        fun addCandidate(url: String) {
+            if (seen.add(url)) candidates.add(url)
+        }
+        cached?.let(::addCandidate)
+        if (!large || variant == "maxresdefault") addCandidate(original)
+        if (large || variant == "maxresdefault") addCandidate("${prefix}maxresdefault.$extension")
+        if (large && variant == "sddefault") addCandidate(original)
+        if (large || variant == "maxresdefault" || variant == "sddefault") addCandidate("${prefix}sddefault.$extension")
+        if (large && variant == "hqdefault") addCandidate(original)
+        addCandidate("${prefix}hqdefault.$extension")
+        if (large && variant == "mqdefault") addCandidate(original)
+        addCandidate("${prefix}mqdefault.$extension")
+        addCandidate(original)
+        addCandidate("${prefix}default.$extension")
+
+        val activeCandidates = synchronized(unavailableUrls) {
+            val filtered = ArrayList<String>(candidates.size)
+            for (i in candidates.indices) {
+                val url = candidates[i]
+                if (url !in unavailableUrls) filtered.add(url)
+            }
+            if (filtered.isEmpty()) candidates else filtered
+        }
 
         var failure: ImageResult? = null
-        for (url in candidates) {
+        for (url in activeCandidates) {
             currentCoroutineContext().ensureActive()
             val request = if (url == original) chain.request else chain.request.newBuilder().data(url).build()
             val result = chain.withRequest(request).proceed()
             currentCoroutineContext().ensureActive()
             if (result is SuccessResult) {
-                if (url != candidates.first() || cached != null) {
+                if (url != activeCandidates.first() || cached != null) {
                     synchronized(availableFallbacks) { availableFallbacks[cacheKey] = url }
                 }
                 return result
@@ -65,7 +82,8 @@ internal class YouTubeArtworkInterceptor : Interceptor {
             failure = result
             // Only an unavailable asset permits changing variants. Do not turn
             // authentication, network or decoder errors into unrelated requests.
-            if (error !is HttpException || error.response.code !in setOf(404, 410)) return result
+            if (error !is HttpException || (error.response.code != 404 && error.response.code != 410)) return result
+            synchronized(unavailableUrls) { unavailableUrls[url] = true }
         }
         return checkNotNull(failure)
     }
@@ -75,6 +93,7 @@ internal class YouTubeArtworkInterceptor : Interceptor {
             "^(https://i\\.ytimg\\.com/(?:vi|vi_webp)/[A-Za-z0-9_-]{11}/)(default|mqdefault|hqdefault|sddefault|maxresdefault)\\.(jpg|webp)(?:\\?.*)?$",
         )
 
-        fun supports(url: String?): Boolean = url != null && thumbnailPattern.matches(url)
+        fun supports(url: String?): Boolean =
+            url != null && url.contains("ytimg.com/") && thumbnailPattern.matches(url)
     }
 }

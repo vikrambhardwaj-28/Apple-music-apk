@@ -375,7 +375,7 @@ fun YouTubePlaylistMenu(
                             modifier = Modifier.size(ListThumbnailSize),
                         ) {
                             AsyncImage(
-                                model = song.thumbnailUrl?.resize(200, 200),
+                                model = song.thumbnailUrl?.resize(720, 720),
                                 contentDescription = null,
                                 modifier =
                                     Modifier
@@ -510,7 +510,7 @@ fun YouTubePlaylistMenu(
                                                 playerConnection.playNext(
                                                     songs.map {
                                                         it
-                                                            .copy(thumbnail = it.thumbnail.resize(544, 544))
+                                                            .copy(thumbnail = it.thumbnail.resize(1080, 1080))
                                                             .toMediaItem()
                                                     },
                                                 )

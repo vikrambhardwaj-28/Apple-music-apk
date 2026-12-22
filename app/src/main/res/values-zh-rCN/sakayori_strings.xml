@@ -77,7 +77,7 @@
         <item quantity="other">%d 秒</item>
     </plurals>
     <string name="continuous">连续</string>
-    <string name="allows_for_sync_witch_youtube">注意：此选项会启用与 YouTube Music 的同步功能，且之后无法更改</string>
+    <string name="allows_for_sync_witch_youtube">注意：此选项会启用与 AURA Music 的同步功能，且之后无法更改</string>
     <string name="sync_disabled">同步已禁用</string>
     <string name="share_lyrics">分享歌词</string>
     <string name="views">浏览量</string>
@@ -146,7 +146,7 @@
     <string name="line_by_line_dialog_desc">这是一项效果不稳定的实验性功能。\n\n默认情况下，从整首歌曲中检测语言。启用此选项后，将改为逐行检测。这样可以支持多语言混唱歌曲，但检测到的语言可能并不总是正确的。例如，一段不含任何乌克兰语特有字符的乌克兰语歌词，可能会以俄语进行罗马化。\n\n如果您没有遇到任何问题，建议保持此选项关闭</string>
     <string name="romanize_current_track">罗马化当前曲目</string>
     <string name="edit_playlist_cover">编辑播放列表封面</string>
-    <string name="edit_playlist_cover_note">注意：您的 YouTube Music 账号必须绑定电话号码并通过验证才能更改播放列表封面</string>
+    <string name="edit_playlist_cover_note">注意：您的 AURA Music 账号必须绑定电话号码并通过验证才能更改播放列表封面</string>
     <string name="edit_playlist_cover_note_wait">选择图片后，请稍等片刻，新封面将出现在您的播放列表中</string>
     <string name="choose_from_library">从库中选择</string>
     <string name="remove_custom_image">删除自定义图片</string>
@@ -178,7 +178,7 @@
     <string name="download_in_progress_desc">下载正在进行中</string>
     <string name="share_playlist_desc">分享此播放列表</string>
     <string name="delete_playlist_desc">永久删除此播放列表</string>
-    <string name="sync_playlist_desc">将此播放列表与 YouTube Music 同步</string>
+    <string name="sync_playlist_desc">将此播放列表与 AURA Music 同步</string>
     <string name="primary_color_style">主色</string>
     <string name="tertiary_color_style">第三色</string>
     <string name="lyrics_glow_effect">启用歌词发光效果</string>
@@ -204,7 +204,7 @@
     <string name="add_to_library_desc">保存到您的媒体库</string>
     <string name="download_desc">下载以供离线播放</string>
     <string name="add_to_playlist_desc">添加到播放列表</string>
-    <string name="refetch_desc">从 YouTube Music 刷新最新元数据</string>
+    <string name="refetch_desc">从 AURA Music 刷新最新元数据</string>
     <string name="share_desc">展示此歌曲的链接</string>
     <string name="delete_desc">完全移除此歌曲</string>
     <string name="advanced_desc">调整歌曲的节奏和音高</string>
@@ -540,7 +540,7 @@
     <string name="density_restart_message">显示密度更改将在重启应用后生效。现在重启？</string>
     <string name="enable_lrclib_desc">社区驱动的同步歌词数据库</string>
     <string name="enable_kugou_desc">从中国热门音乐平台酷狗获取歌词</string>
-    <string name="youtube_music_lyrics_note">注意：当没有其他可用来源时，YouTube Music 的歌词将自动显示，这些歌词通常不同步</string>
+    <string name="youtube_music_lyrics_note">注意：当没有其他可用来源时，AURA Music 的歌词将自动显示，这些歌词通常不同步</string>
     <string name="enable_lyricsplus">启用 LyricsPlus 提供歌词</string>
     <string name="enable_lyricsplus_desc">多源同步歌词支持</string>
     <string name="lyrics_provider_selection">提供商选择</string>
@@ -754,7 +754,7 @@
     <string name="android_auto_visible_sections">可见板块</string>
     <string name="android_auto_reorder_hint">点击某个板块即可启用或禁用。\n长按拖动手柄可重新排序。默认情况下将显示第一个板块</string>
     <string name="android_auto_youtube_playlists">显示 YouTube 推荐播放列表</string>
-    <string name="android_auto_youtube_playlists_desc">使用 Android Auto 浏览时，在播放列表板块显示 YouTube Music 推荐的播放列表</string>
+    <string name="android_auto_youtube_playlists_desc">使用 Android Auto 浏览时，在播放列表板块显示 AURA Music 推荐的播放列表</string>
     <string name="android_auto_target_playlist">快速添加目标</string>
     <string name="android_auto_target_playlist_desc">使用 Android Auto 中的快速添加按钮时，选择保存歌曲的播放列表</string>
     <string name="android_auto_target_playlist_auto">未设置</string>

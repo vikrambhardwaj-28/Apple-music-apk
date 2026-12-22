@@ -5,8 +5,27 @@
 
 package com.sakayori.music.ui.screens.search
 
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.speech.RecognizerIntent
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.ui.layout.ContentScale
+import coil3.compose.AsyncImage
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -15,10 +34,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -50,15 +73,18 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
+import java.util.Locale
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sakayori.music.ui.theme.liquidGlass
@@ -104,16 +130,6 @@ fun SearchScreen(
     val scrollToTopCount by savedStateHandle.getStateFlow("scrollToTopCount", 0).collectAsStateWithLifecycle(initialValue = 0)
 
     var lastHandledCount by rememberSaveable { mutableIntStateOf(0) }
-    LaunchedEffect(Unit) {
-        if (!isPlayerExpanded) {
-            kotlinx.coroutines.delay(100)
-            try {
-                focusRequester.requestFocus()
-                keyboardController?.show()
-            } catch (e: Exception) {
-            }
-        }
-    }
     LaunchedEffect(scrollToTopCount) {
         if (scrollToTopCount > lastHandledCount) {
             lastHandledCount = scrollToTopCount
@@ -184,9 +200,25 @@ fun SearchScreen(
         }
     }
 
+    val context = LocalContext.current
     val onSearch: (String) -> Unit = { searchQuery -> handleSearch(searchQuery) }
 
     val onSearchFromSuggestion: (String) -> Unit = { searchQuery -> handleSearch(searchQuery) }
+
+    val voiceSearchLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val spokenText = result.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()
+                ?.trim()
+            if (!spokenText.isNullOrEmpty()) {
+                query = TextFieldValue(spokenText, TextRange(spokenText.length))
+                handleSearch(spokenText)
+            }
+        }
+    }
 
     val configuration = LocalConfiguration.current
     val density = LocalDensity.current
@@ -203,7 +235,7 @@ fun SearchScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
             ) {
                 Row(
                     modifier = Modifier
@@ -214,57 +246,49 @@ fun SearchScreen(
                                 Modifier.fillMaxWidth()
                             },
                         )
-                        .height(54.dp)
-                        .liquidGlass(
-                            shape = RoundedCornerShape(16.dp),
-                            tintColor = if (pureBlack) Color(0xFF040407) else Color(0xFF0A0C13),
-                            tintAlpha = 0.62f,
-                            accentColor = MaterialTheme.colorScheme.primary,
-                            accentGlowAlpha = 0.14f,
-                            borderWidth = 1.dp,
-                            highlightAlpha = 0.34f,
-                            blurBackdrop = false,
-                        )
-                        .padding(horizontal = 4.dp),
+                        .height(50.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xFF1F1F1F))
+                        .padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconButton(onClick = { navController.navigateUp() }) {
-                        Icon(
-                            painter = painterResource(R.drawable.arrow_back),
-                            contentDescription = stringResource(R.string.dismiss),
-                            tint = Color.White,
-                        )
-                    }
+                    Icon(
+                        painter = painterResource(R.drawable.search),
+                        contentDescription = null,
+                        tint = Color(0xFF9D9D9D),
+                        modifier = Modifier.size(26.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
                     BasicTextField(
                         value = query,
                         onValueChange = { query = it },
                         modifier =
                             Modifier
                                 .weight(1f)
-                                .padding(horizontal = 4.dp)
                                 .focusRequester(focusRequester),
                         textStyle =
                             TextStyle(
                                 color = Color.White,
-                                fontSize = 16.sp,
+                                fontSize = 18.sp,
                             ),
-                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        cursorBrush = SolidColor(Color(0xFFFC3C44)),
                         singleLine = true,
                         decorationBox = { innerTextField ->
                             if (query.text.isEmpty()) {
                                 Text(
                                     text =
-                                        stringResource(
-                                            when (searchSource) {
-                                                SearchSource.LOCAL -> R.string.search_library
-                                                SearchSource.ONLINE -> R.string.search_yt_music
-                                            },
-                                        ),
+                                        when (searchSource) {
+                                            SearchSource.LOCAL -> stringResource(R.string.search_library)
+                                            SearchSource.ONLINE -> "Artists, Songs, Lyrics and More"
+                                        },
                                     style =
                                         TextStyle(
-                                            color = Color.White.copy(alpha = 0.58f),
-                                            fontSize = 16.sp,
+                                            color = Color.Gray,
+                                            fontSize = 17.sp,
+                                            fontWeight = FontWeight.Normal,
                                         ),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
                             innerTextField()
@@ -284,7 +308,31 @@ fun SearchScreen(
                             Icon(
                                 painter = painterResource(R.drawable.close),
                                 contentDescription = null,
-                                tint = Color.White.copy(alpha = 0.90f),
+                                tint = Color.White.copy(alpha = 0.85f),
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    } else {
+                        IconButton(onClick = {
+                            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                putExtra(
+                                    RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                                    RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
+                                )
+                                putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
+                                putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak song or artist name")
+                            }
+                            try {
+                                voiceSearchLauncher.launch(intent)
+                            } catch (e: ActivityNotFoundException) {
+                                Toast.makeText(context, "Voice search not available", Toast.LENGTH_SHORT).show()
+                            }
+                        }) {
+                            Icon(
+                                painter = painterResource(R.drawable.mic),
+                                contentDescription = "Voice search",
+                                tint = Color.Gray,
+                                modifier = Modifier.size(24.dp),
                             )
                         }
                     }
@@ -307,13 +355,14 @@ fun SearchScreen(
                                     },
                                 ),
                             contentDescription = null,
-                            tint = Color.White,
+                            tint = Color(0xFF9D9D9D),
+                            modifier = Modifier.size(20.dp),
                         )
                     }
                 }
             }
         },
-        containerColor = Color.Transparent,
+        containerColor = Color(0xFF202023),
     ) { paddingValues ->
         Box(
             modifier =
@@ -321,8 +370,8 @@ fun SearchScreen(
                     .padding(top = paddingValues.calculateTopPadding())
                     .fillMaxSize(),
         ) {
-            when (searchSource) {
-                SearchSource.LOCAL -> {
+            when {
+                searchSource == SearchSource.LOCAL -> {
                     LocalSearchScreen(
                         query = query.text,
                         onDismiss = { navController.navigateUp() },
@@ -330,7 +379,13 @@ fun SearchScreen(
                     )
                 }
 
-                SearchSource.ONLINE -> {
+                query.text.isEmpty() -> {
+                    AppleBrowseCategoriesGrid(
+                        onCategoryClick = { category -> onSearch(category) },
+                    )
+                }
+
+                else -> {
                     OnlineSearchScreen(
                         query = query.text,
                         onQueryChange = { query = it },
@@ -340,12 +395,6 @@ fun SearchScreen(
                     )
                 }
             }
-
-            HideOnScrollFAB(
-                lazyListState = lazyListState,
-                icon = R.drawable.mic,
-                onClick = { navController.navigate("recognition") },
-            )
         }
     }
 
@@ -383,6 +432,105 @@ fun SearchScreen(
 
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+}
+
+private data class AppleBrowseCategory(
+    val title: String,
+    val startColor: Color,
+    val endColor: Color,
+    val iconRes: Int,
+)
+
+private val APPLE_BROWSE_CATEGORIES =
+    listOf(
+        AppleBrowseCategory("Pop", Color(0xFFFB2F58), Color(0xFF9F1239), R.drawable.ic_cat_music_note),
+        AppleBrowseCategory("Rock", Color(0xFFEA580C), Color(0xFF7C2D12), R.drawable.ic_cat_flame),
+        AppleBrowseCategory("Jazz", Color(0xFF2563EB), Color(0xFF1E3A8A), R.drawable.ic_cat_sparkles),
+        AppleBrowseCategory("Hip Hop", Color(0xFF7C3AED), Color(0xFF4C1D95), R.drawable.ic_cat_headphones),
+        AppleBrowseCategory("Country", Color(0xFFD97706), Color(0xFF78350F), R.drawable.ic_cat_guitar),
+        AppleBrowseCategory("Blues", Color(0xFFDB2777), Color(0xFF831843), R.drawable.ic_cat_heart),
+        AppleBrowseCategory("Electronic", Color(0xFF059669), Color(0xFF064E3B), R.drawable.ic_cat_bolt),
+        AppleBrowseCategory("Classical", Color(0xFF0D9488), Color(0xFF134E4A), R.drawable.ic_cat_moon),
+        AppleBrowseCategory("Reggae", Color(0xFF16A34A), Color(0xFF14532D), R.drawable.ic_cat_globe),
+        AppleBrowseCategory("Folk", Color(0xFF4F46E5), Color(0xFF312E81), R.drawable.ic_cat_guitar),
+        AppleBrowseCategory("Bollywood", Color(0xFFFC3C44), Color(0xFF881337), R.drawable.ic_cat_speaker),
+        AppleBrowseCategory("Indie", Color(0xFF0284C7), Color(0xFF0C4A6E), R.drawable.ic_cat_music_note),
+    )
+
+@Composable
+fun AppleBrowseCategoriesGrid(
+    onCategoryClick: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val bottomPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateBottomPadding()
+
+    Column(
+        modifier =
+            modifier
+                .fillMaxSize()
+                .background(Color(0xFF202023)),
+    ) {
+        Text(
+            text = "Browse Categories",
+            color = Color.White,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(start = 12.dp, top = 16.dp, bottom = 10.dp),
+        )
+
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
+            contentPadding =
+                PaddingValues(
+                    start = 10.dp,
+                    end = 10.dp,
+                    top = 4.dp,
+                    bottom = bottomPadding + 16.dp,
+                ),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            items(APPLE_BROWSE_CATEGORIES, key = { it.title }) { category ->
+                Box(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(1.6f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(category.startColor, category.endColor),
+                                ),
+                            )
+                            .clickable { onCategoryClick(category.title) },
+                ) {
+                    Icon(
+                        painter = painterResource(category.iconRes),
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = 0.28f),
+                        modifier =
+                            Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(top = 12.dp, end = 12.dp)
+                                .size(42.dp),
+                    )
+                    Text(
+                        text = category.title,
+                        color = Color.White,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier =
+                            Modifier
+                                .align(Alignment.BottomStart)
+                                .padding(12.dp),
+                    )
+                }
+            }
         }
     }
 }

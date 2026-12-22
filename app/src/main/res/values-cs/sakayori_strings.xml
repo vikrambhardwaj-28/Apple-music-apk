@@ -69,7 +69,7 @@
     <string name="cached_playlist">V mezipaměti</string>
     <string name="sync_playlist">Synchronizovat playlist</string>
     <string name="sync_disabled">Synchronizace zakázána</string>
-    <string name="allows_for_sync_witch_youtube">UPOZORNĚNÍ: Tato funkce povolí synchronizaci se službou YouTube Music a NELZE ji později změnit</string>
+    <string name="allows_for_sync_witch_youtube">UPOZORNĚNÍ: Tato funkce povolí synchronizaci se službou AURA Music a NELZE ji později změnit</string>
     <string name="remove_from_cache">Odstranit z mezipaměti</string>
     <string name="copy_link">Kopírovat odkaz</string>
     <string name="dislike_all">Nelíbí se u všeho</string>
@@ -152,7 +152,7 @@
     <string name="line_by_line_dialog_desc">Toto je experimentální funkce, která nemusí vždy fungovat správně.\n\nVe výchozím nastavení je jazyk rozpoznáván z celé písně. Po zapnutí této možnosti se bude určovat pro každý řádek zvlášť. To umožní fungování vícejazyčných písní, ALE jazyk nemusí být vždy určen správně (například pokud ukrajinský text neobsahuje žádná písmena specifická pro ukrajinštinu, může být chybně přepsán jako ruský).\n\nPokud jste nenarazili na žádné problémy, doporučujeme nechat tuto možnost vypnutou</string>
     <string name="romanize_current_track">Přepsat aktuální skladbu do latinky</string>
     <string name="edit_playlist_cover">Upravit obal playlistu</string>
-    <string name="edit_playlist_cover_note">UPOZORNĚNÍ: Pro změnu obalu alba musí být k vašemu účtu připojeno telefonní číslo a účet musí být ověřen na YouTube Music</string>
+    <string name="edit_playlist_cover_note">UPOZORNĚNÍ: Pro změnu obalu alba musí být k vašemu účtu připojeno telefonní číslo a účet musí být ověřen na AURA Music</string>
     <string name="edit_playlist_cover_note_wait">Po vybrání obrázku prosím počkejte, než se nový obal objeví ve vašem playlistu</string>
     <string name="choose_from_library">Vybrat z knihovny</string>
     <string name="remove_custom_image">Odstranit vlastní obrázek</string>
@@ -185,7 +185,7 @@
     <string name="google_cast">Google Cast</string>
     <string name="google_cast_description">Streamovat zvuk do Chromecastu a dalších zařízení kompatibilních s protokolem Cast</string>
     <string name="hide_video_songs">Skrýt videoklipy</string>
-    <string name="refetch_desc">Obnovit metadata z YouTube Music</string>
+    <string name="refetch_desc">Obnovit metadata z AURA Music</string>
     <string name="play_next_desc">Přehrát další ve frontě</string>
     <string name="cache_size_warning_message">Vybraný limit (%1$s) je menší, než kolik aplikace aktuálně používá. Pokračování může způsobit odstranění některých %2$s v mezipaměti. Chcete přesto pokračovat?</string>
     <string name="cache_size_warning_confirm">Pokračovat</string>
@@ -212,7 +212,7 @@
     <string name="download_in_progress_desc">Probíhá stahování</string>
     <string name="share_playlist_desc">Sdílejte tento playlist s ostatními</string>
     <string name="delete_playlist_desc">Trvale odstranit tento playlist</string>
-    <string name="sync_playlist_desc">Synchronizovat tento playlist s YouTube Music</string>
+    <string name="sync_playlist_desc">Synchronizovat tento playlist s AURA Music</string>
     <string name="enable_better_lyrics">Povolit Better Lyrics</string>
     <string name="enable_better_lyrics_desc">Texty synchronizované slovo po slově, perfektní pro karaoke</string>
     <string name="lyrics_animation_style">Styl animace textů</string>
@@ -647,7 +647,7 @@
     <string name="error_podcast_subscribe">Nepodařilo se přihlásit k odběru podcastu</string>
     <string name="error_episode_save">Nepodařilo se uložit epizodu</string>
     <string name="error_episode_remove">Nepodařilo se odebrat epizodu</string>
-    <string name="youtube_music_lyrics_note">UPOZORNĚNÍ: Texty YouTube Music budou zobrazeny automaticky, když není dostupný jiný zdroj. Obvykle nejsou synchronizované</string>
+    <string name="youtube_music_lyrics_note">UPOZORNĚNÍ: Texty AURA Music budou zobrazeny automaticky, když není dostupný jiný zdroj. Obvykle nejsou synchronizované</string>
     <string name="enable_lyricsplus">Povolit LyricsPlus</string>
     <string name="enable_lyricsplus_desc">Synchronizované texty z několika zdrojů</string>
     <string name="lyrics_provider_selection">Výběr poskytovatele</string>
@@ -784,7 +784,7 @@
     <string name="android_auto_visible_sections">Viditelné sekce</string>
     <string name="android_auto_reorder_hint">Klepněte na sekci pro její povolení nebo zakázání.\nPodržte posuvník pro změnu pořadí. První sekce bude ve výchozím nastavení zobrazena</string>
     <string name="android_auto_youtube_playlists">Zobrazit navrhované playlisty YouTube</string>
-    <string name="android_auto_youtube_playlists_desc">Zobrazit playlisty navrhované službou YouTube Music v sekci playlistů během procházení v Android Auto</string>
+    <string name="android_auto_youtube_playlists_desc">Zobrazit playlisty navrhované službou AURA Music v sekci playlistů během procházení v Android Auto</string>
     <string name="android_auto_target_playlist">Cíl rychlého přidání</string>
     <string name="android_auto_target_playlist_desc">Vyberte playlist, kam jsou ukládány skladby při použití tlačítka rychlého přidání v Android Auto</string>
     <string name="android_auto_target_playlist_auto">Nenastaveno</string>

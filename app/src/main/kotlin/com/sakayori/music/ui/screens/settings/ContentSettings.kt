@@ -166,8 +166,8 @@ fun ContentSettings(
             "LrcLib" to "LrcLib",
             "KuGou" to "KuGou",
             "LyricsPlus" to "LyricsPlus",
-            "YouTubeSubtitle" to "YouTube Subtitles",
-            "YouTube" to "YouTube",
+            "YouTubeSubtitle" to "AURA Subtitles",
+            "YouTube" to "AURA Music",
         )
 
     var showProxyConfigurationDialog by rememberSaveable {

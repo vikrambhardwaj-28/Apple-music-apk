@@ -800,13 +800,21 @@ object LyricsUtils {
         lines: List<LyricsEntry>,
         position: Long,
     ): Int {
-        val threshold = 100L
-        for (index in lines.indices) {
-            if (lines[index].time >= position + threshold) {
-                return index - 1
+        if (lines.isEmpty()) return -1
+        val target = position + 100L
+        var low = 0
+        var high = lines.lastIndex
+        var firstAtOrAfter = lines.size
+        while (low <= high) {
+            val mid = (low + high) ushr 1
+            if (lines[mid].time >= target) {
+                firstAtOrAfter = mid
+                high = mid - 1
+            } else {
+                low = mid + 1
             }
         }
-        return lines.lastIndex
+        return firstAtOrAfter - 1
     }
 
     /**

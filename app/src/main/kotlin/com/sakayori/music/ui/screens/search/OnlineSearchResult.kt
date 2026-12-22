@@ -54,6 +54,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -109,7 +110,10 @@ import com.sakayori.music.ui.menu.YouTubeAlbumMenu
 import com.sakayori.music.ui.menu.YouTubeArtistMenu
 import com.sakayori.music.ui.menu.YouTubePlaylistMenu
 import com.sakayori.music.ui.menu.YouTubeSongMenu
+import com.sakayori.music.ui.utils.resize
+import com.sakayori.music.utils.NetworkSurface
 import com.sakayori.music.utils.SearchRoutes
+import com.sakayori.music.utils.SurfaceNetworkPriority
 import com.sakayori.music.utils.rememberPreference
 import com.sakayori.music.viewmodels.OnlineSearchViewModel
 import kotlinx.coroutines.Dispatchers
@@ -226,6 +230,28 @@ fun OnlineSearchResult(
         }.collect { shouldLoadMore ->
             if (!shouldLoadMore) return@collect
             viewModel.loadMore()
+        }
+    }
+
+    val context = LocalContext.current
+    val activeSurface by SurfaceNetworkPriority.activeSurface.collectAsStateWithLifecycle()
+    LaunchedEffect(activeSurface, searchFilter, searchSummary, itemsPage?.items, isSearchFocused) {
+        if (!isSearchFocused && activeSurface == NetworkSurface.SEARCH) {
+            val orderedUrls =
+                if (searchFilter == null) {
+                    searchSummary?.summaries?.flatMap { it.items }.orEmpty()
+                } else {
+                    itemsPage?.items.orEmpty()
+                }.mapNotNull { it.thumbnail?.resize(480, 480) }.distinct()
+            if (orderedUrls.isNotEmpty()) {
+                SurfaceNetworkPriority.prefetchOrdered(
+                    context = context,
+                    urls = orderedUrls,
+                    surface = NetworkSurface.SEARCH,
+                    sizePx = 480,
+                    batchSize = 6,
+                )
+            }
         }
     }
 

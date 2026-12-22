@@ -136,7 +136,7 @@
     <string name="sort_ascending">מיון בסדר עולה</string>
     <string name="sort_descending">מיון בסדר יורד</string>
     <string name="edit_playlist_cover">עריכת עטיפת רשימת השמעה</string>
-    <string name="edit_playlist_cover_note">הערה: על מנת לשנות את עטיפת הפלייליסט, יש לקשר את החשבון שלך למספר טלפון ולאמת אותו ב-YouTube Music.</string>
+    <string name="edit_playlist_cover_note">הערה: על מנת לשנות את עטיפת הפלייליסט, יש לקשר את החשבון שלך למספר טלפון ולאמת אותו ב-AURA Music.</string>
     <string name="edit_playlist_cover_note_wait">לאחר בחירת תמונה, אנא המתן רגע עד שהעטיפה החדשה תופיע ברשימת ההשמעה שלך.</string>
     <string name="choose_from_library">בחר מתוך ספרייה</string>
     <string name="remove_custom_image">הסר תמונה מותאמת אישית</string>
@@ -326,7 +326,7 @@
     <string name="add_to_library_desc">שמור בספרייה שלך</string>
     <string name="download_desc">הפוך לזמין להפעלה במצב לא מקוון</string>
     <string name="add_to_playlist_desc">הוסף לאחת מרשימות ההשמעה שלך</string>
-    <string name="refetch_desc">אחזור המטא-דאטה העדכניים ביותר מ-YouTube Music</string>
+    <string name="refetch_desc">אחזור המטא-דאטה העדכניים ביותר מ-AURA Music</string>
     <string name="share_desc">שתף קישור לפריט הזה</string>
     <string name="delete_desc">הסר פריט זה לצמיתות</string>
     <string name="advanced_desc">שינוי הקצב והגובה של השיר</string>

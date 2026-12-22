@@ -25,11 +25,12 @@ fun Modifier.fadingEdge(
             drawRect(
                 brush =
                 Brush.verticalGradient(
-                    colors =
-                    listOf(
-                        Color.Transparent,
-                        Color.Black,
-                    ),
+                    0.00f to Color.Transparent,
+                    0.18f to Color.Black.copy(alpha = 0.14f),
+                    0.38f to Color.Black.copy(alpha = 0.38f),
+                    0.58f to Color.Black.copy(alpha = 0.66f),
+                    0.78f to Color.Black.copy(alpha = 0.88f),
+                    1.00f to Color.Black,
                     startY = 0f,
                     endY = top.toPx(),
                 ),
@@ -40,11 +41,12 @@ fun Modifier.fadingEdge(
             drawRect(
                 brush =
                 Brush.verticalGradient(
-                    colors =
-                    listOf(
-                        Color.Black,
-                        Color.Transparent,
-                    ),
+                    0.00f to Color.Black,
+                    0.22f to Color.Black.copy(alpha = 0.88f),
+                    0.42f to Color.Black.copy(alpha = 0.66f),
+                    0.62f to Color.Black.copy(alpha = 0.38f),
+                    0.82f to Color.Black.copy(alpha = 0.14f),
+                    1.00f to Color.Transparent,
                     startY = size.height - bottom.toPx(),
                     endY = size.height,
                 ),

@@ -376,23 +376,26 @@ private fun NewMiniPlayer(
                 },
     ) {
         val interactionSource = remember { MutableInteractionSource() }
-        val accentTint = gradientColors.firstOrNull() ?: MaterialTheme.colorScheme.primary
+        val appleRed = Color(0xFFFC3C44)
+        val cropAlbumArt by rememberPreference(CropAlbumArtKey, false)
+        val miniPlayerBg = if (miniPlayerBackground == MiniPlayerBackgroundStyle.PURE_BLACK) Color(0xFF1C1C1F) else Color(0xFF36363B)
         Box(
             modifier =
                 Modifier
                     .then(if (isTabletLandscape) Modifier.width(500.dp).align(Alignment.Center) else Modifier.fillMaxWidth())
                     .height(64.dp)
                     .offset { IntOffset(offsetXAnimatable.value.roundToInt(), 0) }
-                    .liquidGlass(
-                        shape = RoundedCornerShape(32.dp),
-                        tintColor = backgroundColor,
-                        tintAlpha = if (miniPlayerBackground == MiniPlayerBackgroundStyle.PURE_BLACK) 0.62f else 0.50f,
-                        accentColor = accentTint,
-                        accentGlowAlpha = 0.16f,
-                        borderWidth = 1.dp,
-                        highlightAlpha = 0.30f,
-                        blurBackdrop = true,
-                        blurRadius = 26.dp,
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(miniPlayerBg.copy(alpha = 0.94f), RoundedCornerShape(14.dp))
+                    .border(
+                        width = 0.5.dp,
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.24f),
+                                Color.White.copy(alpha = 0.10f),
+                            ),
+                        ),
+                        shape = RoundedCornerShape(14.dp),
                     )
                     .clickable(
                         interactionSource = interactionSource,
@@ -400,61 +403,46 @@ private fun NewMiniPlayer(
                         onClick = onClick
                     ),
         ) {
-            when (miniPlayerBackground) {
-                MiniPlayerBackgroundStyle.BLUR -> {
-                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-                        mediaMetadata?.thumbnailUrl?.let { url ->
-                            AsyncImage(
-                                model = url,
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .blur(60.dp),
-                            )
-                            Box(
-                                Modifier
-                                    .fillMaxSize()
-                                    .background(Color.Black.copy(alpha = 0.55f)),
-                            )
-                        }
-                    }
-                }
-                MiniPlayerBackgroundStyle.GRADIENT -> {
-                    val colors = if (gradientColors.isNotEmpty()) {
-                        gradientColors.map { it.copy(alpha = 0.30f) }
-                    } else {
-                        listOf(
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                            Color.Transparent,
-                        )
-                    }
-                    Box(
-                        Modifier
-                            .fillMaxSize()
-                            .background(Brush.horizontalGradient(colors)),
-                    )
-                }
-                else -> {}
-            }
+            // Subtle Apple Music crimson bottom progress bar
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(2.dp)
+                        .align(Alignment.BottomCenter)
+                        .drawWithContent {
+                            val progress = progressState.progress
+                            drawRect(Color.White.copy(alpha = 0.12f))
+                            drawRect(appleRed, size = Size(size.width * progress, size.height))
+                        },
+            )
+
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 8.dp),
+                modifier = Modifier.fillMaxSize().padding(start = 10.dp, end = 6.dp),
             ) {
-                // Play button with progress - isolated composable
-                NewMiniPlayerPlayButton(
-                    progressState = progressState,
-                    playbackState = playbackState,
-                    isCasting = isCasting,
-                    castHandler = castHandler,
-                    playerConnection = playerConnection,
-                    mediaMetadata = mediaMetadata,
-                    primaryColor = primaryColor,
-                    outlineColor = outlineColor,
-                    listenTogetherManager = listenTogetherManager,
-                )
+                Box(
+                    modifier =
+                        Modifier
+                            .size(46.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0xFF2C2C2E)),
+                ) {
+                    mediaMetadata?.let { metadata ->
+                        val thumbnailUrl =
+                            remember(metadata.thumbnailUrl) {
+                                metadata.thumbnailUrl?.resize(720, 720)
+                            }
+                        AsyncImage(
+                            model = thumbnailUrl,
+                            contentDescription = null,
+                            contentScale = if (cropAlbumArt) ContentScale.Crop else ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                }
 
-                Spacer(modifier = Modifier.width(16.dp))
+                Spacer(modifier = Modifier.width(12.dp))
 
                 // Song info - isolated composable
                 NewMiniPlayerSongInfo(
@@ -464,58 +452,34 @@ private fun NewMiniPlayer(
                     modifier = Modifier.weight(1f),
                 )
 
-                Spacer(modifier = Modifier.width(12.dp))
-
-                // Cast indicator
                 if (isCasting) {
                     Icon(
                         painter = painterResource(R.drawable.cast_connected),
                         contentDescription = "Casting",
-                        tint = primaryColor,
-                        modifier = Modifier.size(20.dp),
+                        tint = appleRed,
+                        modifier = Modifier.size(18.dp),
                     )
-                    Spacer(modifier = Modifier.width(12.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
                 }
 
-// Subscribe button - isolated composable
-                mediaMetadata?.artists?.firstOrNull()?.id?.let { artistId ->
-                    SubscribeButton(
-                        artistId = artistId,
-                        metadata = mediaMetadata!!,
-                        primaryColor = primaryColor,
-                        outlineColor = outlineColor,
-                        onSurfaceColor = onSurfaceColor,
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(8.dp))
-
-// Add to playlist button - isolated composable
-                mediaMetadata?.let { metadata ->
-                    AddToPlaylistButton(
-                        onClick = {
-                            menuState.show {
-                                AddToPlaylistDialog(
-                                    isVisible = true,
-                                    onGetSong = { listOf(metadata.id) },
-                                    onDismiss = menuState::dismiss,
-                                )
-                            }
-                        },
-                        outlineColor = outlineColor,
-                        onSurfaceColor = onSurfaceColor,
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(8.dp))
-
-// Favorite button - isolated composable
-                mediaMetadata?.let { FavoriteButton(
-                    songId = it.id,
-                    errorColor = errorColor,
-                    outlineColor = outlineColor,
-                    onSurfaceColor = onSurfaceColor,
+                LegacyPlayPauseButton(
+                    playbackState = playbackState,
+                    isCasting = isCasting,
+                    castHandler = castHandler,
+                    playerConnection = playerConnection,
+                    listenTogetherManager = listenTogetherManager,
                 )
+
+                IconButton(
+                    enabled = canSkipNext && !isListenTogetherGuest,
+                    onClick = if (isListenTogetherGuest) ({}) else ({ playerConnection.seekToNext() }),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.apple_forward_fill),
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = if (canSkipNext && !isListenTogetherGuest) 0.92f else 0.35f),
+                        modifier = Modifier.size(28.dp),
+                    )
                 }
             }
         }
@@ -610,7 +574,7 @@ private fun NewMiniPlayerPlayButton(
             mediaMetadata?.let { metadata ->
                 val thumbnailUrl =
                     remember(metadata.thumbnailUrl) {
-                        metadata.thumbnailUrl?.resize(120, 120)
+                        metadata.thumbnailUrl?.resize(720, 720)
                     }
                 AsyncImage(
                     model = thumbnailUrl,
@@ -669,9 +633,10 @@ private fun NewMiniPlayerSongInfo(
         mediaMetadata?.let { metadata ->
             Text(
                 text = metadata.title,
-                color = onSurfaceColor,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
+                color = Color(0xFFF5F5F7),
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.2).sp,
                 maxLines = 1,
                 overflow = TextOverflow.Clip,
                 modifier = Modifier.basicMarquee(iterations = 1, initialDelayMillis = 3000, velocity = 30.dp),
@@ -684,8 +649,9 @@ private fun NewMiniPlayerSongInfo(
                  if (metadata.artists.any { it.name.isNotBlank() }) {
                      Text(
                          text = metadata.artists.joinToArtistString(" ${stringResource(R.string.and)} ") { it.name },
-                         color = onSurfaceColor.copy(alpha = 0.7f),
-                        fontSize = 12.sp,
+                         color = Color(0xFF9E9EA7),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Normal,
                         maxLines = 1,
                         overflow = TextOverflow.Clip,
                         modifier = Modifier.basicMarquee(iterations = 1, initialDelayMillis = 3000, velocity = 30.dp),
@@ -892,7 +858,11 @@ private fun LegacyMiniPlayer(
                 enabled = canSkipNext && !isListenTogetherGuest,
                 onClick = if (isListenTogetherGuest) ({}) else ({ playerConnection.seekToNext() }),
             ) {
-                Icon(painter = painterResource(R.drawable.apple_forward_fill), contentDescription = null)
+                Icon(
+                    painter = painterResource(R.drawable.apple_forward_fill),
+                    contentDescription = null,
+                    modifier = Modifier.size(28.dp),
+                )
             }
         }
 
@@ -962,6 +932,7 @@ private fun LegacyPlayPauseButton(
                     },
                 ),
             contentDescription = null,
+            modifier = Modifier.size(28.dp),
         )
     }
 }
@@ -995,7 +966,7 @@ private fun LegacyMiniMediaInfo(
 
             val thumbnailUrl =
                 remember(mediaMetadata.thumbnailUrl) {
-                    mediaMetadata.thumbnailUrl?.resize(144, 144)
+                    mediaMetadata.thumbnailUrl?.resize(720, 720)
                 }
             AsyncImage(
                 model = thumbnailUrl,
@@ -1034,9 +1005,10 @@ private fun LegacyMiniMediaInfo(
         ) {
             Text(
                 text = mediaMetadata.title,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = Color(0xFFF5F5F7),
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.2).sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.basicMarquee(),
@@ -1045,8 +1017,9 @@ private fun LegacyMiniMediaInfo(
              if (mediaMetadata.artists.any { it.name.isNotBlank() }) {
                  Text(
                      text = mediaMetadata.artists.joinToArtistString(" ${stringResource(R.string.and)} ") { it.name },
-                     color = MaterialTheme.colorScheme.secondary,
-                    fontSize = 12.sp,
+                     color = Color(0xFF9E9EA7),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Normal,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

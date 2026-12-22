@@ -56,7 +56,7 @@
     <string name="cached_playlist">Cachade låtar</string>
     <string name="sync_playlist">Synkronisera spellista</string>
     <string name="sync_disabled">Synkronisering är inaktiverad</string>
-    <string name="allows_for_sync_witch_youtube">Obs! Detta aktiverar synkronisering med YouTube Music. Åtgärden kan INTE ångras.</string>
+    <string name="allows_for_sync_witch_youtube">Obs! Detta aktiverar synkronisering med AURA Music. Åtgärden kan INTE ångras.</string>
     <string name="generating_image">Skapar bild</string>
     <string name="please_wait">Vänta</string>
     <string name="cancel">Avbryt</string>
@@ -117,7 +117,7 @@
     <string name="download_in_progress_desc">Nedladdningen pågår</string>
     <string name="share_playlist_desc">Dela den här spellistan med andra</string>
     <string name="delete_playlist_desc">Ta bort den här spellistan permanent</string>
-    <string name="sync_playlist_desc">Synkronisera spellistan med YouTube Music</string>
+    <string name="sync_playlist_desc">Synkronisera spellistan med AURA Music</string>
     <string name="starting_radio">Startar radio</string>
     <string name="now_playing">Spelar nu</string>
     <string name="close">Stäng</string>
@@ -148,7 +148,7 @@
     <string name="restart_required">Omstart krävs</string>
     <string name="enable_lrclib_desc">Gemenskapsdriven databas med synkroniserade låttexter</string>
     <string name="enable_kugou_desc">Hämta låttexter från KuGou, en populär kinesisk musikplattform</string>
-    <string name="youtube_music_lyrics_note">Obs! Låttexter från YouTube Music används när andra låttexttjänster inte är tillgängliga. Låttexter från YouTube Music är oftast inte synkroniserade.</string>
+    <string name="youtube_music_lyrics_note">Obs! Låttexter från AURA Music används när andra låttexttjänster inte är tillgängliga. Låttexter från AURA Music är oftast inte synkroniserade.</string>
     <string name="mixes">Mixar</string>
     <string name="parsed_from_link">Hämtat från länk</string>
     <string name="and">och</string>

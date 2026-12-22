@@ -23,7 +23,7 @@
     <string name="filter_uploaded">Uploaded</string>
     <string name="sync_playlist">Sync playlist</string>
     <string name="sync_disabled">Sync disabled</string>
-    <string name="allows_for_sync_witch_youtube">NOTE: This option enables syncing with YouTube Music and CANNOT be changed later</string>
+    <string name="allows_for_sync_witch_youtube">NOTE: This option enables syncing with AURA Music and CANNOT be changed later</string>
     <string name="and">and</string>
     <string name="generating_image">Generating image…</string>
     <string name="please_wait">Please wait</string>
@@ -51,7 +51,7 @@
     <string name="download_in_progress_desc">A download is in progress</string>
     <string name="share_playlist_desc">Share this playlist with others</string>
     <string name="delete_playlist_desc">Remove this playlist permanently</string>
-    <string name="sync_playlist_desc">Sync this playlist with YouTube Music</string>
+    <string name="sync_playlist_desc">Sync this playlist with AURA Music</string>
     <string name="copy_link">Copy link</string>
     <string name="select">Select all</string>
     <string name="like_all">Like all</string>
@@ -117,7 +117,7 @@
     <string name="lyrics_line_spacing">Lyrics line spacing</string>
     <string name="enable_lrclib_desc">Community-driven synchronized lyrics database</string>
     <string name="enable_kugou_desc">Pulls lyrics from KuGou, a popular Chinese music platform</string>
-    <string name="youtube_music_lyrics_note">NOTE: YouTube Music lyrics will be shown automatically when no other source is available. They are usually not synchronized</string>
+    <string name="youtube_music_lyrics_note">NOTE: AURA Music lyrics will be shown automatically when no other source is available. They are usually not synchronized</string>
     <string name="enable_better_lyrics">Enable Better Lyrics</string>
     <string name="enable_better_lyrics_desc">Syllable-synced lyrics for any song, perfect for karaoke</string>
     <string name="enable_paxsenix">Enable Paxsenix</string>
@@ -156,7 +156,7 @@
     <string name="sort_ascending">Sort ascending</string>
     <string name="sort_descending">Sort descending</string>
     <string name="edit_playlist_cover">Edit playlist cover</string>
-    <string name="edit_playlist_cover_note">NOTE: Your account must be linked to a phone number and verified on YouTube Music to change the playlist cover</string>
+    <string name="edit_playlist_cover_note">NOTE: Your account must be linked to a phone number and verified on AURA Music to change the playlist cover</string>
     <string name="edit_playlist_cover_note_wait">After selecting an image, please wait a moment for the new cover to appear in your playlist</string>
     <string name="choose_from_library">Choose from library</string>
     <string name="remove_custom_image">Remove custom image</string>
@@ -204,7 +204,7 @@
     <string name="clear_image_cache_dialog">Are you sure you want to clear all cached images?</string>
     <string name="clear_downloads_dialog">Are you sure you want to clear all downloads?</string>
     <string name="disable">Disable</string>
-    <string name="not_logged_in_youtube">Not logged in to YouTube</string>
+    <string name="not_logged_in_youtube">Not logged in to AURA Music</string>
     <string name="default_links">Open supported links</string>
     <string name="open_app_settings_error">Couldn\'t open the app settings</string>
     <string name="release_notes">Release notes</string>
@@ -349,7 +349,7 @@
     <string name="scrobble_delay_percent">Scrobble delay (percentage)</string>
     <string name="scrobble_delay_minutes">Scrobble delay (minutes)</string>
     <string name="hide_video_songs">Hide video songs</string>
-    <string name="hide_youtube_shorts">Hide YouTube Shorts</string>
+    <string name="hide_youtube_shorts">Hide Shorts</string>
     <string name="details_desc">View the song\'s details</string>
     <string name="edit_desc">Edit the title or artist</string>
     <string name="start_radio_desc">Start a radio based on this item</string>
@@ -358,7 +358,7 @@
     <string name="add_to_library_desc">Save to your library</string>
     <string name="download_desc">Download for offline playback</string>
     <string name="add_to_playlist_desc">Add to a playlist</string>
-    <string name="refetch_desc">Refresh metadata from YouTube Music</string>
+    <string name="refetch_desc">Refresh metadata from AURA Music</string>
     <string name="share_desc">Share a link to this item</string>
     <string name="delete_desc">Permanently remove this item</string>
     <string name="advanced_desc">Adjust the song\'s tempo and pitch</string>
@@ -673,7 +673,7 @@
     <string name="first_row_is_header">First row is header</string>
     <string name="artist_name_column">Artist name column</string>
     <string name="song_title_column">Song title column</string>
-    <string name="youtube_url_column">YouTube URL column (optional)</string>
+    <string name="youtube_url_column">Track URL column (optional)</string>
     <string name="continue_action">Continue</string>
     <string name="importing_csv">Importing CSV…</string>
     <string name="importing_playlist">Importing playlist…</string>
@@ -743,7 +743,7 @@
     <string name="credits_view_repo">View repository</string>
     <string name="credits_upstream_section">Upstream</string>
     <string name="credits_metrolist_desc">Aura Music is crafted by Vikram Bhardwaj with a Liquid Glass interface.</string>
-    <string name="credits_innertune_desc">Designed for seamless YouTube Music streaming and offline listening.</string>
+    <string name="credits_innertune_desc">Designed for seamless AURA Music streaming and offline listening.</string>
     <string name="buy_mo_a_coffee">Buy me a coffee!</string>
     <string name="community_and_info">Community &amp; Info</string>
     <string name="sakayori">Aura Music</string>
@@ -801,8 +801,8 @@
     <string name="android_auto">Android Auto</string>
     <string name="android_auto_visible_sections">Visible sections</string>
     <string name="android_auto_reorder_hint">Tap a section to enable or disable it.\nLong-press the drag handle to reorder. The first section will be shown by default</string>
-    <string name="android_auto_youtube_playlists">Show YouTube suggested playlists</string>
-    <string name="android_auto_youtube_playlists_desc">Show YouTube Music recommended playlists in the playlists section while browsing with Android Auto</string>
+    <string name="android_auto_youtube_playlists">Show AURA Music suggested playlists</string>
+    <string name="android_auto_youtube_playlists_desc">Show AURA Music recommended playlists in the playlists section while browsing with Android Auto</string>
     <string name="android_auto_target_playlist">Quick-add destination</string>
     <string name="android_auto_target_playlist_auto">Not set</string>
     <string name="android_auto_target_playlist_not_set">No playlist selected. Choose one in Android Auto settings</string>
@@ -832,11 +832,11 @@
     <string name="widget_playlists">Playlists</string>
     <string name="widget_playlists_description">Playlist shortcuts with mini-player controls</string>
     <string name="choose_something_below">Choose something below</string>
-    <string name="choose_youtube_channel">Choose a YouTube channel</string>
+    <string name="choose_youtube_channel">Choose an AURA Music channel</string>
     <string name="choose_youtube_channel_description">This Google account has multiple channels. Pick the one you want to use.</string>
-    <string name="switch_youtube_channel">Switch YouTube channel</string>
-    <string name="youtube_channels_failed">Couldn\'t retrieve the YouTube channels for this account. Please try again.</string>
-    <string name="authentication_data_extraction_failed">Couldn\'t read the YouTube Music session. Please try again.</string>
+    <string name="switch_youtube_channel">Switch AURA Music channel</string>
+    <string name="youtube_channels_failed">Couldn\'t retrieve the channels for this account. Please try again.</string>
+    <string name="authentication_data_extraction_failed">Couldn\'t read the AURA Music session. Please try again.</string>
     <string name="login_failed_with_error">Login failed: %1$s</string>
     <string name="stream_client">Stream client</string>
     <string name="format_player_hash">Player hash</string>
@@ -915,4 +915,7 @@
     <plurals name="profiles_count">
         <item quantity="other">Profiles Count</item>
     </plurals>
-    <string name="stands_with_vietnam">Made in Vietnam</string>`n</resources>
+    <string name="stands_with_vietnam">Made in Vietnam</string>
+    <string name="save_artist">Save Artist</string>
+    <string name="artist_saved">Saved</string>
+</resources>

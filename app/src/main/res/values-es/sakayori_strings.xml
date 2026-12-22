@@ -17,7 +17,7 @@
     <string name="cached_playlist">En caché</string>
     <string name="sync_playlist">Sincronizar lista de reproducción</string>
     <string name="sync_disabled">Sincronización deshabilitada</string>
-    <string name="allows_for_sync_witch_youtube">Nota: Esto habilita la sincronización con YouTube Music. y NO se puede cambiar después</string>
+    <string name="allows_for_sync_witch_youtube">Nota: Esto habilita la sincronización con AURA Music. y NO se puede cambiar después</string>
     <string name="remove_from_cache">Eliminar de la caché</string>
     <string name="copy_link">Copiar enlace</string>
     <string name="select">Seleccionar todo</string>
@@ -150,7 +150,7 @@
     <string name="line_by_line_dialog_desc">Esta función es experimental y puede tener sus fallos...\n\n Por defecto, el idioma se determina a partir de la canción completa, pero con esta opción activada, se determinará línea por línea.\n\n Esto permitirá que las canciones multilingües funcionen, PERO el idioma podría no ser siempre correcto (por ejemplo, si hay una letra en ucraniano que no contiene letras específicas del idioma, podría romanizarse al ruso). \n\nSi no tienes problemas, se recomienda desactivar esta opción</string>
     <string name="romanize_current_track">Romanizar la pista actual</string>
     <string name="edit_playlist_cover">Editar la portada de la lista de reproducción</string>
-    <string name="edit_playlist_cover_note">Nota: Tu cuenta debe estar vinculada a un número de teléfono y verificada en YouTube Music para cambiar la portada de la lista de reproducción</string>
+    <string name="edit_playlist_cover_note">Nota: Tu cuenta debe estar vinculada a un número de teléfono y verificada en AURA Music para cambiar la portada de la lista de reproducción</string>
     <string name="edit_playlist_cover_note_wait">Después de seleccionar una imagen, espera un momento hasta que la nueva portada aparezca en la lista de reproducción</string>
     <string name="choose_from_library">Elegir desde la biblioteca</string>
     <string name="remove_custom_image">Eliminar imagen personalizada</string>
@@ -193,7 +193,7 @@
     <string name="add_to_library_desc">Guardar en la biblioteca</string>
     <string name="download_desc">Descargar para reproducir sin conexión</string>
     <string name="add_to_playlist_desc">Añadir a una lista de reproducción</string>
-    <string name="refetch_desc">Actualizar los metadatos desde YouTube Music</string>
+    <string name="refetch_desc">Actualizar los metadatos desde AURA Music</string>
     <string name="share_desc">Compartir un enlace a este elemento</string>
     <string name="delete_desc">Eliminar este elemento de forma permanente</string>
     <string name="advanced_desc">Ajustar el tempo y el tono de la canción</string>
@@ -210,7 +210,7 @@
     <string name="download_in_progress_desc">La descarga está en proceso</string>
     <string name="share_playlist_desc">Compartir esta lista de reproducción con otros</string>
     <string name="delete_playlist_desc">Eliminar esta lista de reproducción de forma permanente</string>
-    <string name="sync_playlist_desc">Sincronizar lista de reproducción con YouTube Music</string>
+    <string name="sync_playlist_desc">Sincronizar lista de reproducción con AURA Music</string>
     <string name="enable_better_lyrics">Habilitar Better Lyrics</string>
     <string name="enable_better_lyrics_desc">Letras sincronizadas por sílabas para cualquier canción, ideales para karaoke</string>
     <string name="lyrics_animation_style">Estilo de animación de la letra</string>
@@ -561,7 +561,7 @@
     <string name="from_the_community">De la comunidad</string>
     <string name="enable_lrclib_desc">Base de datos de letras sincronizadas impulsada por la comunidad</string>
     <string name="enable_kugou_desc">Obtiene las letras de KuGou, una popular plataforma de música china</string>
-    <string name="youtube_music_lyrics_note">NOTA: Las letras de YouTube Music se mostrarán automáticamente cuando no haya otras letras disponibles. Las letras de YTM no suelen estar sincronizadas</string>
+    <string name="youtube_music_lyrics_note">NOTA: Las letras de AURA Music se mostrarán automáticamente cuando no haya otras letras disponibles. Las letras de YTM no suelen estar sincronizadas</string>
     <string name="enable_lyricsplus">Activar LyricsPlus</string>
     <string name="enable_lyricsplus_desc">Letras sincronizadas de múltiples fuentes</string>
     <string name="lyrics_provider_selection">Selección de proveedor</string>
@@ -816,7 +816,7 @@
     <string name="android_auto_visible_sections">Secciones visibles</string>
     <string name="android_auto_reorder_hint">Toca una sección para habilitarla o deshabilitarla\nMantén presionado el control de arrastre para reordenar. La primera sección se mostrará por defecto</string>
     <string name="android_auto_youtube_playlists">Mostrar lista de reproducción sugeridas por Youtube</string>
-    <string name="android_auto_youtube_playlists_desc">Mostrar listas de reproducción recomendadas por Youtube music dentro en la sección de lista de reproducción al navegar con Android Auto</string>
+    <string name="android_auto_youtube_playlists_desc">Mostrar listas de reproducción recomendadas por AURA Music dentro en la sección de lista de reproducción al navegar con Android Auto</string>
     <string name="android_auto_target_playlist">Destinación de agregado rapido</string>
     <string name="android_auto_target_playlist_desc">Selecciona la lista de reproducción donde las canciones se van a guardar usando el botón de añadir rápidamente en Android Auto</string>
     <string name="android_auto_target_playlist_auto">No establecido</string>

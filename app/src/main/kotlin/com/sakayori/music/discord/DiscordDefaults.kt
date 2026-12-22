@@ -3,7 +3,7 @@ package com.sakayori.music.discord
 object DiscordDefaults {
     const val YOUTUBE_WATCH_URL = "https://music.youtube.com/watch?v="
 
-    const val BUTTON1_LABEL = "Listen on YouTube Music"
+    const val BUTTON1_LABEL = "Listen on AURA Music"
     const val BUTTON1_URL_TEMPLATE = "https://music.youtube.com/watch?v={song.id}"
 
     const val BUTTON2_LABEL = "Visit Aura Music"

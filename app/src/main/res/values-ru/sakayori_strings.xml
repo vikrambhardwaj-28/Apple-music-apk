@@ -30,7 +30,7 @@
         <item quantity="many">%d секунд</item>
         <item quantity="other">%d секунд</item>
     </plurals>
-    <string name="allows_for_sync_witch_youtube">ПРИМЕЧАНИЕ: Этот параметр включает синхронизацию с YouTube Music, и его НЕЛЬЗЯ изменить позже</string>
+    <string name="allows_for_sync_witch_youtube">ПРИМЕЧАНИЕ: Этот параметр включает синхронизацию с AURA Music, и его НЕЛЬЗЯ изменить позже</string>
     <string name="player_background_blur">Размытие</string>
     <string name="slim_navbar">Тонкая панель навигации</string>
     <string name="dislikes">Дизлайки</string>
@@ -152,7 +152,7 @@
     <string name="line_by_line_dialog_desc">Это экспериментальная функция и может работать нестабильно.\n\nПо умолчанию язык определяется для всей песни, но с этой опцией он будет определяться построчно. Это обеспечивает поддержку многоязычных песен, но язык может определяться неточно. Например, строка на украинском без характерных символов может быть распознана как русский.\n\nЕсли у вас нет проблем, рекомендуется оставить эту опцию выключенной</string>
     <string name="romanize_current_track">Романизировать текущий трек</string>
     <string name="edit_playlist_cover">Редактировать обложку плейлиста</string>
-    <string name="edit_playlist_cover_note">ПРИМЕЧАНИЕ: Для изменения обложки плейлиста аккаунт должен быть привязан к номеру телефона и подтверждён в YouTube Music</string>
+    <string name="edit_playlist_cover_note">ПРИМЕЧАНИЕ: Для изменения обложки плейлиста аккаунт должен быть привязан к номеру телефона и подтверждён в AURA Music</string>
     <string name="edit_playlist_cover_note_wait">После выбора изображения подождите немного, пока новая обложка появится в вашем плейлисте</string>
     <string name="remove_custom_image">Удалить собственное изображение</string>
     <string name="choose_from_library">Выбрать из библиотеки</string>
@@ -195,7 +195,7 @@
     <string name="add_to_library_desc">Сохранить в библиотеку</string>
     <string name="download_desc">Скачать для офлайн-прослушивания</string>
     <string name="add_to_playlist_desc">Добавить в плейлист</string>
-    <string name="refetch_desc">Обновить метаданные из YouTube Music</string>
+    <string name="refetch_desc">Обновить метаданные из AURA Music</string>
     <string name="share_desc">Поделиться ссылкой на этот элемент</string>
     <string name="delete_desc">Безвозвратно удалить этот элемент</string>
     <string name="advanced_desc">Настроить темп и высоту тона трека</string>
@@ -212,7 +212,7 @@
     <string name="download_in_progress_desc">Идёт скачивание</string>
     <string name="share_playlist_desc">Поделиться этим плейлистом с другими</string>
     <string name="delete_playlist_desc">Удалить этот плейлист навсегда</string>
-    <string name="sync_playlist_desc">Синхронизировать этот плейлист с YouTube Music</string>
+    <string name="sync_playlist_desc">Синхронизировать этот плейлист с AURA Music</string>
     <string name="enable_better_lyrics">Включить Better Lyrics</string>
     <string name="enable_better_lyrics_desc">Послоговая синхронизация текстов — идеально для караоке</string>
     <string name="lyrics_animation_style">Стиль анимации текста</string>
@@ -552,7 +552,7 @@
     <string name="density_restart_message">Изменение плотности интерфейса вступит в силу после перезапуска приложения. Перезапустить сейчас?</string>
     <string name="enable_lrclib_desc">База синхронизированных текстов от сообщества</string>
     <string name="enable_kugou_desc">Загружает тексты из популярной китайской платформы KuGou</string>
-    <string name="youtube_music_lyrics_note">ПРИМЕЧАНИЕ: Тексты из YouTube Music отображаются автоматически при отсутствии других источников. Обычно они не синхронизированы</string>
+    <string name="youtube_music_lyrics_note">ПРИМЕЧАНИЕ: Тексты из AURA Music отображаются автоматически при отсутствии других источников. Обычно они не синхронизированы</string>
     <string name="enable_lyricsplus">Включить LyricsPlus</string>
     <string name="enable_lyricsplus_desc">Синхронизированные тексты из нескольких источников</string>
     <string name="lyrics_provider_selection">Выбор источников</string>
@@ -780,7 +780,7 @@
     <string name="android_auto_visible_sections">Видимые разделы</string>
     <string name="android_auto_reorder_hint">Нажмите на раздел, чтобы включить или отключить его.\nУдерживайте значок перетаскивания, чтобы изменить порядок. Первый раздел будет отображаться по умолчанию</string>
     <string name="android_auto_youtube_playlists">Показывать предложенные плейлисты YouTube</string>
-    <string name="android_auto_youtube_playlists_desc">Показывать рекомендованные плейлисты YouTube Music в разделе плейлистов при просмотре через Android Auto</string>
+    <string name="android_auto_youtube_playlists_desc">Показывать рекомендованные плейлисты AURA Music в разделе плейлистов при просмотре через Android Auto</string>
     <string name="android_auto_target_playlist">Плейлист для быстрого добавления</string>
     <string name="android_auto_target_playlist_desc">Выберите плейлист, в который будут сохраняться треки при нажатии кнопки быстрого добавления в Android Auto</string>
     <string name="android_auto_target_playlist_auto">Не указано</string>

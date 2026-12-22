@@ -17,7 +17,7 @@
     <string name="cached_playlist">In cache</string>
     <string name="sync_playlist">Sincronizza playlist</string>
     <string name="sync_disabled">Sincronizzazione disabilitata</string>
-    <string name="allows_for_sync_witch_youtube">Nota: questo attiva la sincronizzazione con YouTube Music e NON è modificabile successivamente</string>
+    <string name="allows_for_sync_witch_youtube">Nota: questo attiva la sincronizzazione con AURA Music e NON è modificabile successivamente</string>
     <string name="remove_from_cache">Rimuovi dalla cache</string>
     <string name="copy_link">Copia link</string>
     <string name="select">Seleziona tutti</string>
@@ -52,7 +52,7 @@
     <string name="advanced_login">Accedi con il token</string>
     <string name="token_hidden">Tocca per mostrare il token</string>
     <string name="token_shown">Tocca ancora per copiarlo o modificarlo</string>
-    <string name="token_adv_login_description">Questo è un metodo AVANZATO per fare l\'accesso a YouTube Music. Come alternativa al portale web, puoi inserire o aggiornare direttamente il tuo token di accesso qui. Per esempio, questo può velocizzare l\'accesso su più dispositivi. Tieni presente che qualsiasi formato di token non valido che l\'app non riesce ad analizzare non sarà accettato</string>
+    <string name="token_adv_login_description">Questo è un metodo AVANZATO per fare l\'accesso a AURA Music. Come alternativa al portale web, puoi inserire o aggiornare direttamente il tuo token di accesso qui. Per esempio, questo può velocizzare l\'accesso su più dispositivi. Tieni presente che qualsiasi formato di token non valido che l\'app non riesce ad analizzare non sarà accettato</string>
     <string name="general">Generale</string>
     <string name="proxy">Proxy</string>
     <string name="default_lib_chips">Cambia chip predefinito della libreria</string>
@@ -150,7 +150,7 @@
     <string name="romanize_current_track">Romanizza attuale brano</string>
     <string name="line_by_line_dialog_desc">Questa è una funzionalità sperimentale incostante.\n\nPer impostazione predefinita, la lingua viene rilevata dall\'intero brano. Con questa opzione attivata, verrà invece rilevato riga per riga. Ciò consente il funzionamento di brani multilingue, MA la lingua rilevata potrebbe non essere sempre corretta. Ad esempio, una riga Ucraina senza caratteri specifici dell\'ucraino potrebbe essere romanizzata come Russa.\n\nSe non ne avete necessità, si consiglia di mantenere questa opzione disattivata</string>
     <string name="edit_playlist_cover">Modifica la copertina della playlist</string>
-    <string name="edit_playlist_cover_note">NOTA: Il tuo account deve essere collegato a un numero di telefono e verificato su YouTube Music per modificare la copertina della playlist</string>
+    <string name="edit_playlist_cover_note">NOTA: Il tuo account deve essere collegato a un numero di telefono e verificato su AURA Music per modificare la copertina della playlist</string>
     <string name="edit_playlist_cover_note_wait">Dopo aver selezionato un\'immagine, si deve attendere un momento affinché compaia la nuova immagine della tua playlist</string>
     <string name="choose_from_library">Scegli dalla galleria</string>
     <string name="remove_custom_image">Rimuovi immagine personalizzata</string>
@@ -193,7 +193,7 @@
     <string name="add_to_library_desc">Salva nella tua libreria</string>
     <string name="download_desc">Scarica per la riproduzione offline</string>
     <string name="add_to_playlist_desc">Aggiungi a una playlist</string>
-    <string name="refetch_desc">Aggiorna i metadati da YouTube Music</string>
+    <string name="refetch_desc">Aggiorna i metadati da AURA Music</string>
     <string name="share_desc">Condividi un collegamento con questo elemento</string>
     <string name="delete_desc">Rimuovi definitivamente questo elemento</string>
     <string name="advanced_desc">Regola il tempo e l\'intonazione della canzone</string>
@@ -210,7 +210,7 @@
     <string name="remove_download_playlist_desc">Rimuovi tutti i brani scaricati da questa playlist</string>
     <string name="share_playlist_desc">Condividi questa playlist con altri</string>
     <string name="delete_playlist_desc">Rimuovi definitivamente questa playlist</string>
-    <string name="sync_playlist_desc">Sincronizza questa playlist con YouTube Music</string>
+    <string name="sync_playlist_desc">Sincronizza questa playlist con AURA Music</string>
     <string name="enable_better_lyrics">Attiva il fornitore di testi Better Lyrics</string>
     <string name="enable_better_lyrics_desc">Testi sincronizzati alla sillaba per ogni brano. Perfetto per il karaoke</string>
     <string name="shuffle_playlist_first">Riproduzione casuale della playlist o dell\'album all\'inizio</string>
@@ -548,7 +548,7 @@
     <string name="density_restart_message">Il cambio della densità dello schermo si applicherà dopo aver riavviato l\'app. Riavvia ora?</string>
     <string name="enable_lrclib_desc">Database di testi sincronizzati gestito dalla comunità</string>
     <string name="enable_kugou_desc">Ottiene i testi da KuGou, una piattaforma cinese popolare di musica</string>
-    <string name="youtube_music_lyrics_note">NOTA: i testi tratti da YouTube Music saranno mostrati automaticamente quando nessun\'altra fonte è disponibile. Solitamente non sono sincronizzati</string>
+    <string name="youtube_music_lyrics_note">NOTA: i testi tratti da AURA Music saranno mostrati automaticamente quando nessun\'altra fonte è disponibile. Solitamente non sono sincronizzati</string>
     <string name="enable_lyricsplus">Attiva LyricsPlus</string>
     <string name="enable_lyricsplus_desc">Testi sincronizzati da più fonti</string>
     <string name="lyrics_provider_selection">Selezione del fornitore</string>
@@ -750,7 +750,7 @@
     <string name="android_auto">Android Auto</string>
     <string name="android_auto_visible_sections">Sezioni visibili</string>
     <string name="android_auto_youtube_playlists">Mostra le playlist suggerite da YouTube</string>
-    <string name="android_auto_youtube_playlists_desc">Mostra le playlist consigliate da YouTube Music nella sezione Playlist durante la navigazione con Android Auto</string>
+    <string name="android_auto_youtube_playlists_desc">Mostra le playlist consigliate da AURA Music nella sezione Playlist durante la navigazione con Android Auto</string>
     <string name="android_auto_target_playlist_auto">Non impostato</string>
     <string name="added_to_playlist">Aggiunto alla playlist</string>
     <string name="android_auto_target_playlist_not_set">Nessuna playlist selezionata. Scegline una nelle impostazioni di Android Auto</string>

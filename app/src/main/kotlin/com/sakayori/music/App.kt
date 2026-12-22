@@ -20,9 +20,11 @@ import coil3.SingletonImageLoader
 import coil3.disk.DiskCache
 import coil3.disk.directory
 import coil3.memory.MemoryCache
+import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.CachePolicy
 import coil3.request.allowHardware
 import coil3.request.crossfade
+import coil3.size.Precision
 import com.sakayori.innertube.YouTube
 import com.sakayori.innertube.models.ArtistConjunctions
 import com.sakayori.innertube.models.YouTubeLocale
@@ -36,6 +38,7 @@ import com.sakayori.music.extensions.toInetSocketAddress
 import com.sakayori.music.utils.CrashHandler
 import com.sakayori.music.utils.ArtistNameAliases
 import com.sakayori.music.utils.YTPlayerUtils
+import com.sakayori.music.utils.SurfacePriorityInterceptor
 import com.sakayori.music.utils.YouTubeArtworkInterceptor
 import com.sakayori.music.utils.cipher.CipherDeobfuscator
 import com.sakayori.music.utils.dataStore
@@ -51,7 +54,10 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import okhttp3.ConnectionPool
 import okhttp3.Credentials
+import okhttp3.Dispatcher
+import okhttp3.OkHttpClient
 import timber.log.Timber
 import java.io.File
 import java.io.IOException
@@ -59,6 +65,7 @@ import java.net.Authenticator
 import java.net.PasswordAuthentication
 import java.net.Proxy
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 
 @HiltAndroidApp
@@ -119,22 +126,17 @@ class App :
             // bypass a configured proxy for the whole session. Warm-up is launched only after this.
             initializeSettings()
 
-            // Warm the cipher WebView off the first-play critical path. It needs no session, so kick it
-            // as soon as settings settle (don't gate it behind visitorData — that's the bigger cold
-            // cost). Best-effort; on failure the WebView is created lazily on first play.
+            // Warm the cipher WebView off the first-play critical path immediately after settings settle.
             launch(Dispatchers.IO) {
-                delay(1500)
                 runCatching { CipherDeobfuscator.prewarm() }
             }
 
-            // Warm the PoToken/BotGuard generator (the ~2-5s cold cost) once a session (visitorData) is
-            // available; gate only this half on it. Best-effort and delayed so it never competes with startup.
+            // Warm the PoToken/BotGuard generator as soon as visitorData is ready.
             launch(Dispatchers.IO) {
-                delay(2500)
                 var waitedMs = 0
                 while (YouTube.visitorData == null && waitedMs < 12_000) {
-                    delay(500)
-                    waitedMs += 500
+                    delay(100)
+                    waitedMs += 100
                 }
                 runCatching { YTPlayerUtils.prewarmPoToken() }
             }
@@ -322,21 +324,39 @@ class App :
     @Volatile
     private var cachedCoilCacheSize: Int? = null
 
+    private val imageOkHttpClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .dispatcher(Dispatcher().apply {
+                maxRequests = 64
+                maxRequestsPerHost = 24
+            })
+            .connectionPool(ConnectionPool(16, 5, TimeUnit.MINUTES))
+            .connectTimeout(8, TimeUnit.SECONDS)
+            .readTimeout(10, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
+            .build()
+    }
+
     override fun newImageLoader(context: PlatformContext): ImageLoader {
         val cacheSize = cachedCoilCacheSize ?: runBlocking {
             dataStore.data.map { it[MaxImageCacheSizeKey] ?: 512 }.first()
         }
         return ImageLoader
             .Builder(this)
-            .components { add(YouTubeArtworkInterceptor()) }
+            .components {
+                add(SurfacePriorityInterceptor())
+                add(YouTubeArtworkInterceptor())
+                add(OkHttpNetworkFetcherFactory(callFactory = { imageOkHttpClient }))
+            }
             .apply {
-                crossfade(true)
+                crossfade(120)
+                precision(Precision.INEXACT)
                 allowHardware(Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
                 // Memory cache for fast image loading (prevents network requests on recomposition)
                 memoryCache {
                     MemoryCache
                         .Builder()
-                        .maxSizePercent(context, 0.15)
+                        .maxSizePercent(context, 0.25)
                         .build()
                 }
                 if (cacheSize == 0) {

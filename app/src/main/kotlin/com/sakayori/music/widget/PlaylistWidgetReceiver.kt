@@ -53,7 +53,11 @@ class PlaylistWidgetReceiver : AppWidgetProvider() {
                     putExtra(EXTRA_TARGET_TITLE, intent.getStringExtra(EXTRA_TARGET_TITLE))
                 }
                 try {
-                    context.startService(serviceIntent)
+                    if (MusicService.isRunning) {
+                        context.startService(serviceIntent)
+                    } else {
+                        androidx.core.content.ContextCompat.startForegroundService(context, serviceIntent)
+                    }
                 } catch (e: Exception) {
                     Timber.tag(TAG).w(e, "Failed to start playlist widget target")
                     openTargetInApp(context, intent)

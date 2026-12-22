@@ -17,7 +17,7 @@
     <string name="cached_playlist">Önbelleğe Alınanlar</string>
     <string name="sync_playlist">Oynatma listesini eşitle</string>
     <string name="sync_disabled">Eşitleme devre dışı</string>
-    <string name="allows_for_sync_witch_youtube">NOT: Bu seçenek YouTube Music ile eşitlemeyi etkinleştirir ve daha sonra DEĞİŞTİRİLEMEZ</string>
+    <string name="allows_for_sync_witch_youtube">NOT: Bu seçenek AURA Music ile eşitlemeyi etkinleştirir ve daha sonra DEĞİŞTİRİLEMEZ</string>
     <string name="remove_from_cache">Önbellekten kaldır</string>
     <string name="copy_link">Bağlantıyı kopyala</string>
     <string name="select">Tümünü seç</string>
@@ -130,7 +130,7 @@
     <string name="settings_section_system">Sistem ve Hakkında</string>
     <string name="starting_radio">Radyo başlatılıyor…</string>
     <string name="edit_playlist_cover">Oynatma listesi kapağını düzenle</string>
-    <string name="edit_playlist_cover_note">NOT: Kapak değiştirmek için hesabınızın bir telefon numarasına bağlı ve YouTube Music\'te doğrulanmış olması gerekir</string>
+    <string name="edit_playlist_cover_note">NOT: Kapak değiştirmek için hesabınızın bir telefon numarasına bağlı ve AURA Music\'te doğrulanmış olması gerekir</string>
     <string name="edit_playlist_cover_note_wait">Resmi seçtikten sonra yeni kapağın görünmesi için lütfen biraz bekleyin</string>
     <string name="choose_from_library">Kitaplıktan seç</string>
     <string name="remove_custom_image">Özel görseli kaldır</string>
@@ -191,7 +191,7 @@
     <string name="add_to_library_desc">Kitaplığınıza kaydedin</string>
     <string name="download_desc">Çevrimdışı oynatma için indir</string>
     <string name="add_to_playlist_desc">Bir çalma listesine ekle</string>
-    <string name="refetch_desc">Meta verileri YouTube Music\'ten yenile</string>
+    <string name="refetch_desc">Meta verileri AURA Music\'ten yenile</string>
     <string name="share_desc">Bu öğenin bağlantısını paylaşın</string>
     <string name="delete_desc">Bu öğeyi kalıcı olarak kaldır</string>
     <string name="advanced_desc">Şarkının temposunu ve perdesini ayarla</string>
@@ -208,7 +208,7 @@
     <string name="download_in_progress_desc">İndirme işlemi devam ediyor</string>
     <string name="share_playlist_desc">Bu oynatma listesini başkalarıyla paylaş</string>
     <string name="delete_playlist_desc">Bu oynatma listesini kalıcı olarak sil</string>
-    <string name="sync_playlist_desc">Bu oynatma listesini YouTube Music ile eşitle</string>
+    <string name="sync_playlist_desc">Bu oynatma listesini AURA Music ile eşitle</string>
     <string name="enable_better_lyrics">Better Lyrics\'i Etkinleştir</string>
     <string name="enable_better_lyrics_desc">Herhangi bir şarkı için hece senkronizasyonlu sözler, karaoke için ideal</string>
     <string name="lyrics_animation_style">Şarkı sözü animasyon stili</string>
@@ -544,7 +544,7 @@
     <string name="density_restart_message">Ekran yoğunluğu değişikliği, uygulama yeniden başlatıldıktan sonra geçerli olacaktır. Şimdi yeniden başlatılsın mı?</string>
     <string name="enable_lrclib_desc">Topluluk odaklı senkronize şarkı sözü veritabanı</string>
     <string name="enable_kugou_desc">Şarkı sözlerini popüler Çin müzik platformu KuGou\'dan çeker</string>
-    <string name="youtube_music_lyrics_note">NOT: Başka kaynak bulunmadığında YouTube Music sözleri otomatik gösterilir. Genellikle senkronize değildir</string>
+    <string name="youtube_music_lyrics_note">NOT: Başka kaynak bulunmadığında AURA Music sözleri otomatik gösterilir. Genellikle senkronize değildir</string>
     <string name="enable_lyricsplus">LyricsPlus\'ı Etkinleştir</string>
     <string name="enable_lyricsplus_desc">Birden fazla kaynaktan senkronize edilmiş şarkı sözleri</string>
     <string name="lyrics_provider_selection">Sağlayıcı seçimi</string>
@@ -722,7 +722,7 @@
     <string name="android_auto_target_playlist_auto">Ayarlanmadı</string>
     <string name="android_auto_target_playlist_desc">Android Auto\'da hızlı ekleme düğmesi kullanılırken şarkıların kaydedileceği çalma listesini seçin</string>
     <string name="android_auto_target_playlist">Hızlı ekleme hedefi</string>
-    <string name="android_auto_youtube_playlists_desc">Android Auto ile göz atarken çalma listeleri bölümünde YouTube Music önerilen çalma listelerini göster</string>
+    <string name="android_auto_youtube_playlists_desc">Android Auto ile göz atarken çalma listeleri bölümünde AURA Music önerilen çalma listelerini göster</string>
     <string name="android_auto_youtube_playlists">YouTube\'un önerdiği oynatma listelerini göster</string>
     <string name="android_auto_reorder_hint">Bir bölümü etkinleştirmek veya devre dışı bırakmak için o bölüme dokunun.\nSıralamayı değiştirmek için sürükleme tutamacına uzun süre basın. Varsayılan olarak ilk bölüm gösterilecektir</string>
     <string name="android_auto_visible_sections">Görünür bölümler</string>

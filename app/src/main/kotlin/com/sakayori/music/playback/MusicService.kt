@@ -9,6 +9,7 @@ package com.sakayori.music.playback
 
 import android.app.ForegroundServiceStartNotAllowedException
 import android.app.ActivityManager
+import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -35,6 +36,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.Settings
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.datastore.preferences.core.Preferences
@@ -198,7 +200,9 @@ import com.sakayori.music.extensions.toEnum
 import com.sakayori.music.extensions.toMediaItem
 import com.sakayori.music.extensions.toPersistQueue
 import com.sakayori.music.extensions.toQueue
+import com.sakayori.music.lyrics.LyricsEntry
 import com.sakayori.music.lyrics.LyricsHelper
+import com.sakayori.music.lyrics.LyricsUtils
 import com.sakayori.music.models.PersistPlayerState
 import com.sakayori.music.models.PersistQueue
 import com.sakayori.music.models.toMediaMetadata
@@ -229,6 +233,7 @@ import com.sakayori.music.utils.get
 import com.sakayori.music.utils.reportException
 import com.sakayori.music.widget.SakayoriWidgetManager
 import com.sakayori.music.widget.MusicWidgetReceiver
+import com.sakayori.music.widget.WidgetQueueItem
 import com.sakayori.music.widget.PlaylistWidgetReceiver
 import com.sakayori.music.ui.utils.resize
 import dagger.hilt.android.AndroidEntryPoint
@@ -423,6 +428,7 @@ class MusicService :
     private var playQueueGeneration = 0
     private var isLoadingMore = false
     private var queueLoadJob: Job? = null
+    private var queueRestoreJob: Job? = null
     private var queuePageJob: Job? = null
     // Existing native/controller queues have no pending initial load. Explicit
     // playQueue requests replace this with their uncommitted generation first.
@@ -660,6 +666,9 @@ class MusicService :
                         Timber.tag("DiscordSvc").i("SCREEN_OFF: cancelling pause timeout, delaying disconnect 10m")
                         screenOffHandler.removeCallbacks(pauseTimeout)
                         screenOffHandler.postDelayed(screenOffTimeout, 600_000)
+                        if (::player.isInitialized && player.isPlaying) {
+                            launchLockScreenPlayer()
+                        }
                     }
 
                     Intent.ACTION_SCREEN_ON -> {
@@ -669,10 +678,86 @@ class MusicService :
                         screenOffHandler.removeCallbacks(pauseTimeout)
                         discordIntentionalDisconnect = false
                         syncDiscordState()
+                        val km = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+                        if (::player.isInitialized && player.isPlaying && km?.isKeyguardLocked == true) {
+                            launchLockScreenPlayer()
+                        }
+                    }
+
+                    Intent.ACTION_USER_PRESENT -> {
+                        getSystemService(NotificationManager::class.java)
+                            ?.cancel(com.sakayori.music.ui.screens.LockScreenPlayerActivity.LOCK_SCREEN_NOTIFICATION_ID)
+                        sendBroadcast(
+                            Intent(com.sakayori.music.ui.screens.LockScreenPlayerActivity.ACTION_DISMISS_LOCK_SCREEN)
+                                .setPackage(packageName)
+                        )
                     }
                 }
             }
         }
+
+    private fun launchLockScreenPlayer() {
+        val lockIntent = Intent(this, com.sakayori.music.ui.screens.LockScreenPlayerActivity::class.java).apply {
+            addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                    Intent.FLAG_ACTIVITY_NO_ANIMATION
+            )
+        }
+        runCatching {
+            startActivity(lockIntent)
+        }.onFailure { err ->
+            Timber.tag("LockScreenPlayer").w(err, "Direct startActivity failed")
+        }
+
+        // When the app is closed/minimized, Android 10+ Background Activity Launch (BAL) blocks
+        // direct startActivity() unless SYSTEM_ALERT_WINDOW is granted. Posting a silent
+        // fullScreenIntent notification lets the system launch LockScreenPlayerActivity on
+        // the lock screen even when no app window is open.
+        if (!Settings.canDrawOverlays(this)) {
+            runCatching {
+                val nm = getSystemService(NotificationManager::class.java) ?: return
+                val channelId = "lock_screen_player_channel"
+                if (nm.getNotificationChannel(channelId) == null) {
+                    val channel = NotificationChannel(
+                        channelId,
+                        "Lock Screen Player",
+                        NotificationManager.IMPORTANCE_HIGH,
+                    ).apply {
+                        setSound(null, null)
+                        enableVibration(false)
+                        setShowBadge(false)
+                        lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                    }
+                    nm.createNotificationChannel(channel)
+                }
+                val fullScreenPendingIntent = PendingIntent.getActivity(
+                    this,
+                    com.sakayori.music.ui.screens.LockScreenPlayerActivity.LOCK_SCREEN_NOTIFICATION_ID,
+                    lockIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                )
+                val meta = currentMediaMetadata.value
+                val songTitle = meta?.title ?: getString(R.string.app_name)
+                val songArtist = meta?.artists?.joinToString(", ") { it.name }.orEmpty()
+                val notif = NotificationCompat.Builder(this, channelId)
+                    .setSmallIcon(R.drawable.small_icon)
+                    .setContentTitle(songTitle)
+                    .setContentText(songArtist)
+                    .setPriority(NotificationCompat.PRIORITY_MAX)
+                    .setCategory(NotificationCompat.CATEGORY_ALARM)
+                    .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                    .setSilent(true)
+                    .setAutoCancel(true)
+                    .setContentIntent(fullScreenPendingIntent)
+                    .setFullScreenIntent(fullScreenPendingIntent, true)
+                    .build()
+                nm.notify(com.sakayori.music.ui.screens.LockScreenPlayerActivity.LOCK_SCREEN_NOTIFICATION_ID, notif)
+            }.onFailure { err ->
+                Timber.tag("LockScreenPlayer").w(err, "Failed to post fullScreenIntent notification")
+            }
+        }
+    }
 
     private val audioDeviceCallback =
         object : AudioDeviceCallback() {
@@ -847,6 +932,7 @@ class MusicService :
             IntentFilter().apply {
                 addAction(Intent.ACTION_SCREEN_ON)
                 addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_USER_PRESENT)
             }
         registerReceiver(screenStateReceiver, screenStateFilter)
 
@@ -1352,7 +1438,7 @@ class MusicService :
         if (cachedPersistentQueue) {
             val restoreGeneration = playQueueGeneration
             val initialVolume = playerVolume.value
-            scope.launch(SilentHandler) {
+            queueRestoreJob = scope.launch(SilentHandler) {
                 val saved = queueStore.load()
                 val restored = withContext(Dispatchers.Default) {
                     val queue = saved.queue?.takeIf { it.items.isNotEmpty() }?.let {
@@ -1428,7 +1514,7 @@ class MusicService :
                     // defaults (50s / 50s / 2000ms) so buffering and post-stall recovery are unchanged.
                     preloadController.wrap(DefaultLoadControl
                         .Builder()
-                        .setBufferDurationsMs(50_000, 50_000, 750, 2_000)
+                        .setBufferDurationsMs(50_000, 50_000, 350, 1_000)
                         .build()),
                 )
                 .setHandleAudioBecomingNoisy(true)
@@ -3134,6 +3220,7 @@ class MusicService :
 
     override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
         updateNotification()
+        updateWidgetUI(player.isPlaying)
         if (shuffleModeEnabled) {
             if (player.mediaItemCount == 0) return
 
@@ -3159,6 +3246,7 @@ class MusicService :
 
     override fun onRepeatModeChanged(repeatMode: Int) {
         updateNotification()
+        updateWidgetUI(player.isPlaying)
         scope.launch {
             safeDataStoreEdit { settings ->
                 settings[RepeatModeKey] = repeatMode
@@ -4964,22 +5052,22 @@ class MusicService :
                 handleAlarmTrigger(intent)
             }
 
-            MusicWidgetReceiver.ACTION_PLAY_PAUSE -> {
-                if (player.isPlaying) player.pause() else player.play()
+            MusicWidgetReceiver.ACTION_PLAY_PAUSE,
+            MusicWidgetReceiver.ACTION_LIKE,
+            MusicWidgetReceiver.ACTION_NEXT,
+            MusicWidgetReceiver.ACTION_PREVIOUS,
+            MusicWidgetReceiver.ACTION_SHUFFLE,
+            MusicWidgetReceiver.ACTION_REPEAT -> {
+                handleWidgetAction(intent.action!!)
+            }
+
+            MusicWidgetReceiver.ACTION_VOL_DOWN -> {
+                audioManager.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, 0)
                 updateWidgetUI(player.isPlaying)
             }
 
-            MusicWidgetReceiver.ACTION_LIKE -> {
-                toggleLike()
-            }
-
-            MusicWidgetReceiver.ACTION_NEXT -> {
-                player.seekToNext()
-                updateWidgetUI(player.isPlaying)
-            }
-
-            MusicWidgetReceiver.ACTION_PREVIOUS -> {
-                player.seekToPrevious()
+            MusicWidgetReceiver.ACTION_VOL_UP -> {
+                audioManager.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, 0)
                 updateWidgetUI(player.isPlaying)
             }
 
@@ -4994,6 +5082,76 @@ class MusicService :
         }
 
         return super.onStartCommand(intent, flags, startId)
+    }
+
+    private fun handleWidgetAction(action: String) {
+        scope.launch {
+            queueRestoreJob?.join()
+            queueLoadJob?.join()
+            when (action) {
+                MusicWidgetReceiver.ACTION_PLAY_PAUSE -> {
+                    when {
+                        player.mediaItemCount == 0 -> {
+                            val activityIntent = Intent(this@MusicService, MainActivity::class.java).apply {
+                                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                            }
+                            runCatching { startActivity(activityIntent) }
+                        }
+                        player.playbackState == Player.STATE_ENDED -> {
+                            player.seekTo(0, 0)
+                            player.playWhenReady = true
+                            player.play()
+                        }
+                        player.isPlaying -> {
+                            player.pause()
+                        }
+                        else -> {
+                            if (player.playbackState == Player.STATE_IDLE) {
+                                player.prepare()
+                            }
+                            player.play()
+                        }
+                    }
+                }
+
+                MusicWidgetReceiver.ACTION_LIKE -> {
+                    toggleLike()
+                }
+
+                MusicWidgetReceiver.ACTION_NEXT -> {
+                    if (player.mediaItemCount > 0) {
+                        if (player.playbackState == Player.STATE_IDLE) {
+                            player.prepare()
+                        }
+                        player.seekToNext()
+                        player.play()
+                    }
+                }
+
+                MusicWidgetReceiver.ACTION_PREVIOUS -> {
+                    if (player.mediaItemCount > 0) {
+                        if (player.playbackState == Player.STATE_IDLE) {
+                            player.prepare()
+                        }
+                        player.seekToPrevious()
+                        player.play()
+                    }
+                }
+
+                MusicWidgetReceiver.ACTION_SHUFFLE -> {
+                    player.shuffleModeEnabled = !player.shuffleModeEnabled
+                }
+
+                MusicWidgetReceiver.ACTION_REPEAT -> {
+                    player.repeatMode = when (player.repeatMode) {
+                        REPEAT_MODE_OFF -> REPEAT_MODE_ALL
+                        REPEAT_MODE_ALL -> REPEAT_MODE_ONE
+                        else -> REPEAT_MODE_OFF
+                    }
+                }
+            }
+            updateWidgetUI(player.isPlaying)
+        }
     }
 
 
@@ -5227,6 +5385,19 @@ class MusicService :
      */
     private var widgetUpdateInFlight = false
     private var pendingWidgetUpdate: Pair<Boolean, Boolean?>? = null
+    private var cachedWidgetLyricSongId: String? = null
+    private var cachedWidgetLyricEntries: List<LyricsEntry> = emptyList()
+    private var cachedWidgetPlainLyrics: List<String> = emptyList()
+    private var widgetLyricFetchingSongId: String? = null
+
+    private fun resolveWidgetLyricState(positionMs: Long): Pair<List<String>, Int> {
+        val entries = cachedWidgetLyricEntries
+        if (entries.isNotEmpty()) {
+            val activeIdx = LyricsUtils.findCurrentLineIndex(entries, positionMs).coerceAtLeast(0)
+            return entries.map { it.text } to activeIdx
+        }
+        return cachedWidgetPlainLyrics to -1
+    }
 
     private fun updateWidgetUI(
         isPlaying: Boolean,
@@ -5248,6 +5419,82 @@ class MusicService :
                     val artistName = songData?.artists?.joinToArtistString(getArtistSeparator(this@MusicService)) { it.name } ?: getString(R.string.tap_to_open)
                     val resolvedIsLiked = isLikedRequested == true
 
+                    val currentPos = player.currentPosition
+                    val needLyrics = widgetManager.needsLyricsForWidgets()
+                    if (song != null && needLyrics) {
+                        if (cachedWidgetLyricSongId != song.id && widgetLyricFetchingSongId != song.id) {
+                            widgetLyricFetchingSongId = song.id
+                            cachedWidgetLyricSongId = song.id
+                            cachedWidgetLyricEntries = emptyList()
+                            cachedWidgetPlainLyrics = emptyList()
+                            val meta = player.currentMediaItem?.metadata ?: songData.toMediaMetadata()
+                            scope.launch(Dispatchers.IO) {
+                                try {
+                                    var entity = database.lyrics(song.id).first()
+                                    if (entity == null && meta != null) {
+                                        val fetched = lyricsHelper.getLyrics(meta)
+                                        entity = LyricsEntity(
+                                            id = song.id,
+                                            lyrics = fetched.lyrics,
+                                            provider = fetched.provider,
+                                        )
+                                        database.query { upsert(entity) }
+                                    }
+                                    val raw = entity?.lyrics.orEmpty()
+                                    if (cachedWidgetLyricSongId == song.id) {
+                                        if (raw.isNotBlank() && raw != LyricsEntity.LYRICS_NOT_FOUND) {
+                                            val parsed = LyricsUtils.parseLyrics(LyricsUtils.filterLyricsCreditLines(raw))
+                                            val nonBlank = parsed.filter { it.text.isNotBlank() }
+                                            cachedWidgetLyricEntries = nonBlank
+                                            cachedWidgetPlainLyrics = if (nonBlank.isEmpty()) {
+                                                raw.lines().map { it.trim() }.filter { it.isNotBlank() }
+                                            } else emptyList()
+                                            withContext(Dispatchers.Main) {
+                                                updateWidgetUI(player.isPlaying)
+                                            }
+                                        }
+                                    }
+                                } catch (_: Exception) {
+                                } finally {
+                                    if (widgetLyricFetchingSongId == song.id) {
+                                        widgetLyricFetchingSongId = null
+                                    }
+                                }
+                            }
+                        }
+                    } else if (song == null) {
+                        cachedWidgetLyricSongId = null
+                        cachedWidgetLyricEntries = emptyList()
+                        cachedWidgetPlainLyrics = emptyList()
+                    }
+
+                    val upcomingQueue = buildList {
+                        val timeline = player.currentTimeline
+                        if (!timeline.isEmpty && player.currentMediaItemIndex in 0 until timeline.windowCount) {
+                            var idx = player.currentMediaItemIndex
+                            val separator = getArtistSeparator(this@MusicService)
+                            repeat(4) {
+                                idx = timeline.getNextWindowIndex(idx, REPEAT_MODE_OFF, player.shuffleModeEnabled)
+                                if (idx == C.INDEX_UNSET) return@buildList
+                                val meta = player.getMediaItemAt(idx).metadata
+                                if (meta != null) {
+                                    add(
+                                        WidgetQueueItem(
+                                            title = meta.title,
+                                            artist = meta.artists.joinToArtistString(separator) { it.name },
+                                            artworkUri = meta.thumbnailUrl,
+                                        ),
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    val (lyricLines, activeLyricIndex) = if (needLyrics) {
+                        resolveWidgetLyricState(currentPos)
+                    } else {
+                        emptyList<String>() to -1
+                    }
                     widgetManager.updateWidgets(
                         title = songTitle,
                         artist = artistName,
@@ -5255,7 +5502,12 @@ class MusicService :
                         isPlaying = playing,
                         isLiked = resolvedIsLiked,
                         duration = if (player.duration != C.TIME_UNSET) player.duration else 0,
-                        currentPosition = player.currentPosition,
+                        currentPosition = currentPos,
+                        queueItems = upcomingQueue,
+                        lyricLines = lyricLines,
+                        activeLyricIndex = activeLyricIndex,
+                        shuffleEnabled = player.shuffleModeEnabled,
+                        repeatMode = player.repeatMode,
                     )
                 }
             } catch (e: Exception) {

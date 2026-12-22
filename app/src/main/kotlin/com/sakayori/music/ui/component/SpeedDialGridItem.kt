@@ -39,40 +39,34 @@ fun SpeedDialGridItem(
     isActive: Boolean = false,
     isPlaying: Boolean = false,
 ) {
+    val itemShape = if (item is ArtistItem) CircleShape else RoundedCornerShape(ThumbnailCornerRadius)
     Box(
         modifier = modifier
             .fillMaxWidth()
             .aspectRatio(1f) // Square aspect ratio
-            .liquidGlass(
-                shape = RoundedCornerShape(ThumbnailCornerRadius),
-                tintColor = Color(0xFF0C0E16),
-                tintAlpha = 0.55f,
-                accentColor = MaterialTheme.colorScheme.primary,
-                accentGlowAlpha = 0.10f,
-                borderWidth = 0.9.dp,
-                highlightAlpha = 0.24f,
-            )
+            .clip(itemShape)
     ) {
         // Thumbnail
         ItemThumbnail(
-            thumbnailUrl = item.thumbnail?.resize(200, 200),
+            thumbnailUrl = item.thumbnail?.resize(720, 720),
             isActive = isActive,
             isPlaying = isPlaying,
-            shape = if (item is ArtistItem) CircleShape else RoundedCornerShape(ThumbnailCornerRadius),
+            shape = itemShape,
             modifier = Modifier.fillMaxSize()
         )
 
-        // Gradient Overlay for Text Readability and Icon Contrast
+        // Subtle bottom gradient only for title readability
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .clip(itemShape)
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            Color.Black.copy(alpha = 0.4f), // Top scrim for icon visibility on bright covers
                             Color.Transparent,
-                            Color.Black.copy(alpha = 0.6f),
-                            Color.Black.copy(alpha = 0.9f)
+                            Color.Transparent,
+                            Color.Black.copy(alpha = 0.25f),
+                            Color.Black.copy(alpha = 0.65f)
                         )
                     )
                 )

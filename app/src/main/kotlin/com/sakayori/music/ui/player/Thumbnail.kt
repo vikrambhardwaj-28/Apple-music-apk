@@ -7,12 +7,16 @@ package com.sakayori.music.ui.player
 
 import android.os.Bundle
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.interaction.DragInteraction
@@ -32,6 +36,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -57,8 +62,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import com.sakayori.music.ui.theme.glassBackground
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
@@ -161,21 +169,21 @@ internal fun playerArtworkKey(item: MediaItem): String {
 private fun calculateThumbnailDimensions(
     containerWidth: Dp,
     containerHeight: Dp = containerWidth,
-    horizontalPadding: Dp = PlayerHorizontalPadding,
-    cornerRadius: Dp = ThumbnailCornerRadius,
+    horizontalPadding: Dp = 18.dp,
+    cornerRadius: Dp = 12.dp,
     isLandscape: Boolean = false
 ): ThumbnailDimensions {
-    // In landscape, use height as the constraining dimension for a square thumbnail
+    val effectivePadding = if (isLandscape) PlayerHorizontalPadding else horizontalPadding
     val effectiveSize = if (isLandscape) {
-        minOf(containerWidth, containerHeight) - (horizontalPadding * 2)
+        (minOf(containerWidth, containerHeight) - (effectivePadding * 2)).coerceAtLeast(120.dp)
     } else {
-        containerWidth - (horizontalPadding * 2)
+        minOf(containerWidth - (effectivePadding * 2), containerHeight - 20.dp).coerceAtLeast(120.dp)
     }
     return ThumbnailDimensions(
         itemWidth = containerWidth,
         containerSize = containerWidth,
         thumbnailSize = effectiveSize,
-        cornerRadius = cornerRadius * 2
+        cornerRadius = cornerRadius
     )
 }
 
@@ -296,7 +304,7 @@ fun Thumbnail(
     val cropAlbumArt by rememberPreference(CropAlbumArtKey, false)
     val playerBackground by rememberEnumPreference(
         key = PlayerBackgroundStyleKey,
-        defaultValue = PlayerBackgroundStyle.GRADIENT
+        defaultValue = PlayerBackgroundStyle.BLUR
     )
     
     // Pre-calculate text color based on background style
@@ -720,11 +728,10 @@ private fun ThumbnailHeader(
 ) {
     val listenTogetherManager = LocalListenTogetherManager.current
     val listenTogetherRoleState = listenTogetherManager?.role?.collectAsStateWithLifecycle(initialValue = RoomRole.NONE)
-    val isListenTogetherGuest = listenTogetherRoleState?.value == RoomRole.GUEST
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .padding(horizontal = 16.dp, vertical = 6.dp)
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -732,29 +739,19 @@ private fun ThumbnailHeader(
                 .align(Alignment.Center)
                 .padding(horizontal = 48.dp)
         ) {
-            // Listen Together indicator
-            if (listenTogetherRoleState?.value != RoomRole.NONE) {
+            Box(
+                modifier = Modifier
+                    .width(36.dp)
+                    .height(4.dp)
+                    .clip(CircleShape)
+                    .background(textColor.copy(alpha = 0.45f))
+            )
+            if (listenTogetherRoleState?.value != null && listenTogetherRoleState.value != RoomRole.NONE) {
+                Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = if (listenTogetherRoleState?.value == RoomRole.HOST) "Hosting Listen Together" else "Listening Together",
+                    text = if (listenTogetherRoleState.value == RoomRole.HOST) "Hosting Listen Together" else "Listening Together",
                     style = MaterialTheme.typography.titleMedium,
                     color = textColor
-                )
-            } else {
-                Text(
-                    text = stringResource(R.string.now_playing),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = textColor
-                )
-            }
-            val playingFrom = queueTitle ?: albumTitle
-            if (!playingFrom.isNullOrBlank()) {
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = playingFrom,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = textColor.copy(alpha = 0.8f),
-                    maxLines = 1,
-                    modifier = Modifier.basicMarquee()
                 )
             }
         }
@@ -787,6 +784,8 @@ private fun ThumbnailItem(
     var skipMultiplier by remember { mutableIntStateOf(1) }
     var lastTapTime by remember { mutableLongStateOf(0L) }
 
+    val itemHorizontalPadding = if (isLandscape) PlayerHorizontalPadding else 18.dp
+
     Box(
         modifier = modifier
             .then(
@@ -796,13 +795,10 @@ private fun ThumbnailItem(
                     Modifier
                         .width(dimensions.itemWidth)
                         .fillMaxSize()
+                        .padding(bottom = 14.dp)
                 }
             )
-            .padding(horizontal = PlayerHorizontalPadding)
-            .graphicsLayer {
-                // Render entire thumbnail item on separate hardware layer for smooth animations
-                compositingStrategy = CompositingStrategy.Offscreen
-            }
+            .padding(horizontal = itemHorizontalPadding)
             .pointerInput(Unit) {
                 detectTapGestures(
                     onDoubleTap = { offset ->
@@ -836,42 +832,114 @@ private fun ThumbnailItem(
             },
         contentAlignment = Alignment.Center
     ) {
+        val isPlaying by playerConnection.isPlaying.collectAsStateWithLifecycle()
+        val artworkScale by animateFloatAsState(
+            targetValue = if (isPlaying) 1f else 0.94f,
+            animationSpec = spring(
+                dampingRatio = 0.72f,
+                stiffness = Spring.StiffnessLow,
+            ),
+            label = "artwork3DScale",
+        )
+        val artworkShape = RoundedCornerShape(dimensions.cornerRadius)
+
         Box(
             modifier = Modifier
                 .size(dimensions.thumbnailSize)
-                .shadow(
-                    elevation = 20.dp,
-                    shape = RoundedCornerShape(dimensions.cornerRadius),
-                    ambientColor = Color.Black.copy(alpha = 0.6f),
-                    spotColor = Color.Black.copy(alpha = 0.6f)
-                )
-                .clip(RoundedCornerShape(dimensions.cornerRadius))
-                .glassBackground(shape = RoundedCornerShape(dimensions.cornerRadius))
+                .graphicsLayer {
+                    scaleX = artworkScale
+                    scaleY = artworkScale
+                }
+                .drawBehind {
+                    val cornerPx = dimensions.cornerRadius.toPx()
+                    val insetPx = 2.dp.toPx()
+                    val outerBlurPx = 18.dp.toPx()
+                    val innerBlurPx = 9.dp.toPx()
+                    drawIntoCanvas { canvas ->
+                        val outerPaint = android.graphics.Paint().apply {
+                            isAntiAlias = true
+                            color = android.graphics.Color.argb((0.48f * 255).toInt(), 0, 0, 0)
+                            maskFilter = android.graphics.BlurMaskFilter(
+                                outerBlurPx,
+                                android.graphics.BlurMaskFilter.Blur.NORMAL,
+                            )
+                        }
+                        canvas.nativeCanvas.drawRoundRect(
+                            insetPx,
+                            insetPx,
+                            size.width - insetPx,
+                            size.height - insetPx,
+                            cornerPx,
+                            cornerPx,
+                            outerPaint,
+                        )
+                        val innerPaint = android.graphics.Paint().apply {
+                            isAntiAlias = true
+                            color = android.graphics.Color.argb((0.34f * 255).toInt(), 0, 0, 0)
+                            maskFilter = android.graphics.BlurMaskFilter(
+                                innerBlurPx,
+                                android.graphics.BlurMaskFilter.Blur.NORMAL,
+                            )
+                        }
+                        canvas.nativeCanvas.drawRoundRect(
+                            insetPx,
+                            insetPx,
+                            size.width - insetPx,
+                            size.height - insetPx,
+                            cornerPx,
+                            cornerPx,
+                            innerPaint,
+                        )
+                    }
+                }
         ) {
-            if (hidePlayerThumbnail) {
-                HiddenThumbnailPlaceholder(textBackgroundColor = textBackgroundColor)
-            } else {
-                val artworkUriToUse = if (item.mediaId == currentMediaId && !currentMediaThumbnail.isNullOrBlank()) {
-                    currentMediaThumbnail
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(artworkShape)
+            ) {
+                if (hidePlayerThumbnail) {
+                    HiddenThumbnailPlaceholder(textBackgroundColor = textBackgroundColor)
                 } else {
-                    item.mediaMetadata.artworkUri?.toString()
+                    val artworkUriToUse = if (item.mediaId == currentMediaId && !currentMediaThumbnail.isNullOrBlank()) {
+                        currentMediaThumbnail
+                    } else {
+                        item.mediaMetadata.artworkUri?.toString()
+                    }
+
+                    ThumbnailImage(
+                        artworkUri = artworkUriToUse,
+                        cropArtwork = cropAlbumArt,
+                        readyImage = readyImage,
+                        incomingPainter = incomingPainter,
+                    )
                 }
 
-                ThumbnailImage(
-                    artworkUri = artworkUriToUse,
-                    cropArtwork = cropAlbumArt,
-                    readyImage = readyImage,
-                    incomingPainter = incomingPainter,
+                // Subtle 3D bevel border on the artwork edge
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .border(
+                            width = 1.dp,
+                            brush = Brush.linearGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = 0.24f),
+                                    Color.White.copy(alpha = 0.05f),
+                                    Color.Black.copy(alpha = 0.32f),
+                                ),
+                            ),
+                            shape = artworkShape,
+                        ),
+                )
+
+                // Cast button at top-right corner of thumbnail
+                CastButton(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(8.dp),
+                    tintColor = textBackgroundColor
                 )
             }
-            
-            // Cast button at top-right corner of thumbnail
-            CastButton(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(8.dp),
-                tintColor = textBackgroundColor
-            )
         }
     }
 }
@@ -920,7 +988,7 @@ private fun ThumbnailImage(
                 // Use offscreen compositing for hardware acceleration during animations
                 compositingStrategy = CompositingStrategy.Offscreen
             }
-            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .background(Color.Transparent)
     ) {
         if (painter != null) {
             Image(

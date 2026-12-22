@@ -50,7 +50,11 @@ class TurntableWidgetReceiver : AppWidgetProvider() {
                     putExtras(intent)
                 }
                 try {
-                    context.startService(serviceIntent)
+                    if (MusicService.isRunning) {
+                        context.startService(serviceIntent)
+                    } else {
+                        androidx.core.content.ContextCompat.startForegroundService(context, serviceIntent)
+                    }
                 } catch (e: Exception) {
                     // Service might be restricted in background
                 }

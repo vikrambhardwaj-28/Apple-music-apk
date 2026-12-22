@@ -8,16 +8,20 @@ package com.sakayori.music.ui.screens.library
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -29,6 +33,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -47,13 +52,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -66,6 +74,7 @@ import com.sakayori.music.constants.CONTENT_TYPE_PLAYLIST
 import com.sakayori.music.constants.GridItemSize
 import com.sakayori.music.constants.GridItemsSizeKey
 import com.sakayori.music.constants.GridThumbnailHeight
+import com.sakayori.music.constants.LibraryFilter
 import com.sakayori.music.constants.LibraryViewType
 import com.sakayori.music.constants.MixSortDescendingKey
 import com.sakayori.music.constants.MixSortType
@@ -117,6 +126,7 @@ import java.util.UUID
 fun LibraryMixScreen(
     navController: NavController,
     filterContent: @Composable () -> Unit,
+    onSelectFilter: (LibraryFilter) -> Unit = {},
     viewModel: LibraryMixViewModel = hiltViewModel(),
 ) {
     val menuState = LocalMenuState.current
@@ -457,11 +467,16 @@ fun LibraryMixScreen(
                     state = lazyListState,
                     contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
                 ) {
-                    item(
-                        key = "filter",
-                        contentType = CONTENT_TYPE_HEADER,
-                    ) {
-                        filterContent()
+                    if (!isSearchActive && searchQuery.isBlank()) {
+                        item(
+                            key = "apple_categories",
+                            contentType = CONTENT_TYPE_HEADER,
+                        ) {
+                            AppleMusicLibraryCategories(
+                                onSelectFilter = onSelectFilter,
+                                onHistoryClick = { navController.navigate("history") },
+                            )
+                        }
                     }
 
                     item(
@@ -783,12 +798,17 @@ fun LibraryMixScreen(
                         ),
                     contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
                 ) {
-                    item(
-                        key = "filter",
-                        span = { GridItemSpan(maxLineSpan) },
-                        contentType = CONTENT_TYPE_HEADER,
-                    ) {
-                        filterContent()
+                    if (!isSearchActive && searchQuery.isBlank()) {
+                        item(
+                            key = "apple_categories",
+                            span = { GridItemSpan(maxLineSpan) },
+                            contentType = CONTENT_TYPE_HEADER,
+                        ) {
+                            AppleMusicLibraryCategories(
+                                onSelectFilter = onSelectFilter,
+                                onHistoryClick = { navController.navigate("history") },
+                            )
+                        }
                     }
 
                     item(
@@ -1079,5 +1099,110 @@ fun LibraryMixScreen(
                     .align(Alignment.TopCenter)
                     .padding(LocalPlayerAwareWindowInsets.current.asPaddingValues()),
         )
+    }
+}
+
+@Composable
+private fun AppleMusicLibraryCategories(
+    onSelectFilter: (LibraryFilter) -> Unit,
+    onHistoryClick: () -> Unit,
+) {
+    val appleRed = Color(0xFFFC3C44)
+    val categories = listOf(
+        Triple(LibraryFilter.PLAYLISTS, stringResource(R.string.filter_playlists), R.drawable.queue_music),
+        Triple(LibraryFilter.ARTISTS, stringResource(R.string.filter_artists), R.drawable.artist),
+        Triple(LibraryFilter.ALBUMS, stringResource(R.string.filter_albums), R.drawable.album),
+        Triple(LibraryFilter.SONGS, stringResource(R.string.filter_songs), R.drawable.music_note),
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+    ) {
+        categories.forEach { (filter, label, iconRes) ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onSelectFilter(filter) }
+                    .padding(vertical = 12.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(iconRes),
+                        contentDescription = label,
+                        tint = appleRed,
+                        modifier = Modifier.size(28.dp),
+                    )
+                    Text(
+                        text = label,
+                        color = Color.White,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Normal,
+                    )
+                }
+                Icon(
+                    painter = painterResource(R.drawable.arrow_forward),
+                    contentDescription = null,
+                    tint = Color(0xFFBABABA),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            HorizontalDivider(
+                thickness = 0.4.dp,
+                color = Color.White.copy(alpha = 0.16f),
+            )
+        }
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onHistoryClick)
+                .padding(vertical = 12.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.history),
+                    contentDescription = stringResource(R.string.history),
+                    tint = appleRed,
+                    modifier = Modifier.size(28.dp),
+                )
+                Text(
+                    text = stringResource(R.string.history),
+                    color = Color.White,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Normal,
+                )
+            }
+            Icon(
+                painter = painterResource(R.drawable.arrow_forward),
+                contentDescription = null,
+                tint = Color(0xFFBABABA),
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        HorizontalDivider(
+            thickness = 0.4.dp,
+            color = Color.White.copy(alpha = 0.16f),
+        )
+
+        Spacer(modifier = Modifier.height(16.dp))
+        Text(
+            text = "Recently Added",
+            color = Color.White,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Bold,
+        )
+        Spacer(modifier = Modifier.height(4.dp))
     }
 }

@@ -124,6 +124,8 @@ import com.sakayori.music.utils.joinByBullet
 import com.sakayori.music.utils.joinToArtistString
 import com.sakayori.music.utils.makeTimeString
 import com.sakayori.music.utils.ArtistNameAliases
+import com.sakayori.music.utils.LocalNetworkSurface
+import com.sakayori.music.utils.SurfaceNetworkPriority.withSurfacePriority
 import com.sakayori.music.utils.rememberEnumPreference
 import com.sakayori.music.utils.rememberPreference
 import com.sakayori.music.utils.reportException
@@ -393,7 +395,7 @@ fun ListItem(
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.secondary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -424,7 +426,7 @@ fun ListItem(
         if (!subtitle.isNullOrEmpty()) {
             Text(
                 text = subtitle,
-                color = MaterialTheme.colorScheme.secondary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -453,20 +455,10 @@ fun GridItem(
         modifier = if (fillMaxWidth) {
             modifier
                 .padding(8.dp)
-                .glassBackground(
-                    color = Color(0xFF0C0E16).copy(alpha = 0.64f),
-                    shape = RoundedCornerShape(22.dp)
-                )
-                .padding(11.dp)
                 .fillMaxWidth()
         } else {
             modifier
                 .padding(8.dp)
-                .glassBackground(
-                    color = Color(0xFF0C0E16).copy(alpha = 0.64f),
-                    shape = RoundedCornerShape(22.dp)
-                )
-                .padding(11.dp)
                 .width(gridHeight * thumbnailRatio)
         }
     ) {
@@ -520,7 +512,7 @@ fun GridItem(
         Text(
             text = subtitle,
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.secondary,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -580,7 +572,7 @@ fun SongListItem(
                               makeTimeString(song.song.duration * 1000L)
                           ),
                           style = MaterialTheme.typography.bodySmall,
-                          color = MaterialTheme.colorScheme.secondary,
+                          color = MaterialTheme.colorScheme.onSurfaceVariant,
                           maxLines = 1,
                           overflow = TextOverflow.Ellipsis,
                       )
@@ -588,7 +580,7 @@ fun SongListItem(
                      Text(
                          text = subtitleOverride,
                          style = MaterialTheme.typography.bodySmall,
-                         color = MaterialTheme.colorScheme.secondary,
+                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                          maxLines = 1,
                          overflow = TextOverflow.Ellipsis,
                      )
@@ -596,13 +588,14 @@ fun SongListItem(
              },
              thumbnailContent = {
                  ItemThumbnail(
-                     thumbnailUrl = song.song.thumbnailUrl?.resize(200, 200),
+                     thumbnailUrl = song.song.thumbnailUrl,
                      albumIndex = albumIndex,
                      isSelected = isSelected,
                      isActive = isActive,
                      isPlaying = isPlaying,
                      shape = RoundedCornerShape(ThumbnailCornerRadius),
-                     modifier = Modifier.size(ListThumbnailSize)
+                     modifier = Modifier.size(ListThumbnailSize),
+                     thumbnailSizePx = 480,
                  )
              },
              trailingContent = trailingContent,
@@ -670,8 +663,8 @@ fun SongGridItem(
                 makeTimeString(song.song.duration * 1000L)
             ),
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.secondary,
-            maxLines = 2,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
     },
@@ -718,12 +711,14 @@ fun ArtistListItem(
     badges = badges,
     thumbnailContent = {
         val context = LocalContext.current
-        val model = remember(context, artist.artist.thumbnailUrl) {
+        val networkSurface = LocalNetworkSurface.current
+        val model = remember(context, artist.artist.thumbnailUrl, networkSurface) {
             ImageRequest.Builder(context)
-                .data(artist.artist.thumbnailUrl?.resize(144, 144))
+                .data(artist.artist.thumbnailUrl?.resize(480, 480))
                 .memoryCachePolicy(coil3.request.CachePolicy.ENABLED)
                 .diskCachePolicy(coil3.request.CachePolicy.ENABLED)
                 .networkCachePolicy(coil3.request.CachePolicy.ENABLED)
+                .withSurfacePriority(networkSurface)
                 .build()
         }
         AsyncImage(
@@ -754,12 +749,14 @@ fun ArtistGridItem(
     badges = badges,
     thumbnailContent = {
         val context = LocalContext.current
-        val model = remember(context, artist.artist.thumbnailUrl) {
+        val networkSurface = LocalNetworkSurface.current
+        val model = remember(context, artist.artist.thumbnailUrl, networkSurface) {
             ImageRequest.Builder(context)
-                .data(artist.artist.thumbnailUrl?.resize(544, 544))
+                .data(artist.artist.thumbnailUrl?.resize(720, 720))
                 .memoryCachePolicy(coil3.request.CachePolicy.ENABLED)
                 .diskCachePolicy(coil3.request.CachePolicy.ENABLED)
                 .networkCachePolicy(coil3.request.CachePolicy.ENABLED)
+                .withSurfacePriority(networkSurface)
                 .build()
         }
         AsyncImage(
@@ -826,7 +823,7 @@ fun AlbumListItem(
                 album.album.year?.toString()
             ),
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.secondary,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -837,7 +834,8 @@ fun AlbumListItem(
             isActive = isActive,
             isPlaying = isPlaying,
             shape = RoundedCornerShape(ThumbnailCornerRadius),
-            modifier = Modifier.size(ListThumbnailSize)
+            modifier = Modifier.size(ListThumbnailSize),
+            thumbnailSizePx = 480,
         )
     },
     trailingContent = trailingContent,
@@ -899,8 +897,8 @@ fun AlbumGridItem(
          Text(
              text = album.artists.joinToArtistString(" ${stringResource(R.string.and)} ") { it.name },
              style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.secondary,
-            maxLines = 2,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
     },
@@ -1079,7 +1077,7 @@ fun PlaylistGridItem(
             text = subtitle,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.secondary,
-            maxLines = 2,
+            maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
     },
@@ -1161,7 +1159,8 @@ fun MediaMetadataListItem(
                 isActive = isActive,
                 isPlaying = isPlaying,
                 shape = RoundedCornerShape(ThumbnailCornerRadius),
-                modifier = Modifier.size(ListThumbnailSize)
+                modifier = Modifier.size(ListThumbnailSize),
+                thumbnailSizePx = 480,
             )
         },
         trailingContent = trailingContent,
@@ -1265,7 +1264,8 @@ fun YouTubeListItem(
                     isActive = isActive,
                     isPlaying = isPlaying,
                     shape = if (item is ArtistItem) CircleShape else RoundedCornerShape(ThumbnailCornerRadius),
-                    modifier = Modifier.size(ListThumbnailSize)
+                    modifier = Modifier.size(ListThumbnailSize),
+                    thumbnailSizePx = 480,
                 )
             },
             trailingContent = trailingContent,
@@ -1276,7 +1276,7 @@ fun YouTubeListItem(
 
     if (item is SongItem && isSwipeable && swipeEnabled) {
         SwipeToSongBox(
-            mediaItem = item.copy(thumbnail = item.thumbnail.resize(1080, 1080)).toMediaItem(),
+            mediaItem = item.copy(thumbnail = item.thumbnail.resize(720, 720)).toMediaItem(),
             modifier = Modifier.fillMaxWidth()
         ) {
             content()
@@ -1351,7 +1351,7 @@ fun YouTubeGridItem(
                 text = subtitle,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.secondary,
-                maxLines = 2,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
@@ -1538,16 +1538,19 @@ fun ItemThumbnail(
     modifier: Modifier = Modifier,
     albumIndex: Int? = null,
     isSelected: Boolean = false,
-    thumbnailRatio: Float = 1f
+    thumbnailRatio: Float = 1f,
+    thumbnailSizePx: Int = 720,
 ) {
     val cropAlbumArt by rememberPreference(CropAlbumArtKey, false)
     val context = LocalContext.current
-    val imageModel = remember(context, thumbnailUrl) {
+    val networkSurface = LocalNetworkSurface.current
+    val imageModel = remember(context, thumbnailUrl, thumbnailSizePx, networkSurface) {
         ImageRequest.Builder(context)
-            .data(thumbnailUrl?.resize(544, 544))
+            .data(thumbnailUrl?.resize(thumbnailSizePx, thumbnailSizePx))
             .memoryCachePolicy(coil3.request.CachePolicy.ENABLED)
             .diskCachePolicy(coil3.request.CachePolicy.ENABLED)
             .networkCachePolicy(coil3.request.CachePolicy.ENABLED)
+            .withSurfacePriority(networkSurface)
             .build()
     }
     
@@ -1627,6 +1630,17 @@ fun LocalThumbnail(
     thumbnailRatio: Float = 1f
 ) {
     val cropAlbumArt by rememberPreference(CropAlbumArtKey, false)
+    val context = LocalContext.current
+    val networkSurface = LocalNetworkSurface.current
+    val localModel = remember(context, thumbnailUrl, networkSurface) {
+        ImageRequest.Builder(context)
+            .data(thumbnailUrl)
+            .memoryCachePolicy(coil3.request.CachePolicy.ENABLED)
+            .diskCachePolicy(coil3.request.CachePolicy.ENABLED)
+            .networkCachePolicy(coil3.request.CachePolicy.ENABLED)
+            .withSurfacePriority(networkSurface)
+            .build()
+    }
     
     Box(
         contentAlignment = Alignment.Center,
@@ -1635,12 +1649,7 @@ fun LocalThumbnail(
             .clip(shape)
     ) {
         AsyncImage(
-            model = ImageRequest.Builder(LocalContext.current)
-                .data(thumbnailUrl)
-                .memoryCachePolicy(coil3.request.CachePolicy.ENABLED)
-                .diskCachePolicy(coil3.request.CachePolicy.ENABLED)
-                .networkCachePolicy(coil3.request.CachePolicy.ENABLED)
-                .build(),
+            model = localModel,
             contentDescription = null,
             contentScale = if (cropAlbumArt) ContentScale.Crop else ContentScale.Fit,
             modifier = Modifier.fillMaxSize()
@@ -1735,6 +1744,7 @@ fun PlaylistThumbnail(
 ) {
     val cropAlbumArt by rememberPreference(CropAlbumArtKey, false)
     val context = LocalContext.current
+    val networkSurface = LocalNetworkSurface.current
     val containerModifier = if (fillMaxSize) Modifier.fillMaxSize() else Modifier.size(size)
     
     when (thumbnails.size) {
@@ -1747,12 +1757,14 @@ fun PlaylistThumbnail(
             placeHolder()
         }
         1 -> {
-            val singleModel = remember(context, thumbnails[0], size) {
+            val singlePx = if (fillMaxSize) 720 else 480
+            val singleModel = remember(context, thumbnails[0], size, singlePx, networkSurface) {
                 ImageRequest.Builder(context)
-                    .data(thumbnails[0].resize((size.value * 3).toInt()))
+                    .data(thumbnails[0].resize(singlePx, singlePx))
                     .memoryCachePolicy(coil3.request.CachePolicy.ENABLED)
                     .diskCachePolicy(coil3.request.CachePolicy.ENABLED)
                     .networkCachePolicy(coil3.request.CachePolicy.ENABLED)
+                    .withSurfacePriority(networkSurface)
                     .build()
             }
             AsyncImage(
@@ -1769,6 +1781,7 @@ fun PlaylistThumbnail(
             modifier = containerModifier
                 .clip(shape)
         ) {
+            val quadPx = if (fillMaxSize) 480 else 360
             listOf(
                 Alignment.TopStart,
                 Alignment.TopEnd,
@@ -1776,12 +1789,13 @@ fun PlaylistThumbnail(
                 Alignment.BottomEnd
             ).fastForEachIndexed { index, alignment ->
                 val url = thumbnails.getOrNull(index)
-                val quadModel = remember(context, url, size) {
+                val quadModel = remember(context, url, size, quadPx, networkSurface) {
                     ImageRequest.Builder(context)
-                        .data(url?.resize((size.value * 1.5).toInt()))
+                        .data(url?.resize(quadPx, quadPx))
                         .memoryCachePolicy(coil3.request.CachePolicy.ENABLED)
                         .diskCachePolicy(coil3.request.CachePolicy.ENABLED)
                         .networkCachePolicy(coil3.request.CachePolicy.ENABLED)
+                        .withSurfacePriority(networkSurface)
                         .build()
                 }
                 AsyncImage(

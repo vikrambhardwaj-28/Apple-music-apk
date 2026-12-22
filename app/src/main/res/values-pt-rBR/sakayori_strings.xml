@@ -53,7 +53,7 @@
     <string name="cached_playlist">Em cache</string>
     <string name="token_adv_login_description">Este é um método AVANÇADO de login. Em vez de usar o portal web, você pode entrarou atualizar o seu token de login diretamente. Isto pode ser útil para conectar-se através de múltiplos dispositivos rapidamente. Tokens em um formato não reconheço serão rejeitados</string>
     <string name="information">Informações</string>
-    <string name="allows_for_sync_witch_youtube">OBSERVAÇÃO: Esta opção permite sincronizar com o YouTube Music e NÃO pode ser alterada mais tarde</string>
+    <string name="allows_for_sync_witch_youtube">OBSERVAÇÃO: Esta opção permite sincronizar com o AURA Music e NÃO pode ser alterada mais tarde</string>
     <string name="swipe_song_to_add">Deslizar na música para a esquerda para adicionar a fila ou para a direita para tocá-la em seguida</string>
     <string name="show_top_playlist">Mostrar playlist do Top</string>
     <string name="show_cached_playlist">Mostrar playlist das Em cache</string>
@@ -132,7 +132,7 @@
     <string name="settings_section_system">Sistema e informações</string>
     <string name="seek_seconds_addup">Avançar/retroceder progressivo</string>
     <string name="edit_playlist_cover">Editar capa da playlist</string>
-    <string name="edit_playlist_cover_note">OBSERVAÇÃO: A sua conta deve estar vinculada a um número de telefone e verificada no YouTube Music para alterar a capa da playlist</string>
+    <string name="edit_playlist_cover_note">OBSERVAÇÃO: A sua conta deve estar vinculada a um número de telefone e verificada no AURA Music para alterar a capa da playlist</string>
     <string name="edit_playlist_cover_note_wait">Após selecionar uma imagem, aguarde um momento para que a nova capa apareça na sua playlist</string>
     <string name="config_proxy">Configurar proxy</string>
     <string name="proxy_username">Nome do usuário da proxy</string>
@@ -195,7 +195,7 @@
     <string name="add_to_library_desc">Salvar na sua biblioteca</string>
     <string name="download_desc">Baixar para reprodução offline</string>
     <string name="add_to_playlist_desc">Adicionar à uma playlist</string>
-    <string name="refetch_desc">Atualizar os metadados do YouTube Music</string>
+    <string name="refetch_desc">Atualizar os metadados do AURA Music</string>
     <string name="share_desc">Compartilhar o link deste item</string>
     <string name="delete_desc">Remover permanentemente este item</string>
     <string name="advanced_desc">Ajustar o ritmo e tom da música</string>
@@ -210,7 +210,7 @@
     <string name="download_in_progress_desc">Um download está em andamento</string>
     <string name="share_playlist_desc">Compartilhe esta playlist com outras pessoas</string>
     <string name="delete_playlist_desc">Remover esta playlist permanentemente</string>
-    <string name="sync_playlist_desc">Sincronizar esta playlist com o YouTube Music</string>
+    <string name="sync_playlist_desc">Sincronizar esta playlist com o AURA Music</string>
     <string name="lyrics_glow_effect">Ativar o efeito de letras brilhantes</string>
     <string name="lyrics_glow_effect_desc">Adiciona uma animação de brilho e efeito de salto para a linha de letras ativas</string>
     <string name="enable_better_lyrics">Ativar Better Lyrics</string>
@@ -544,7 +544,7 @@
     <string name="lyrics_romanize_as_main">Mostrar letras romanizadas como principal</string>
     <string name="enable_lrclib_desc">Biblioteca de letras sincronizadas feitas pela comunidade</string>
     <string name="enable_kugou_desc">Pega as letras do KuGou, uma plataforma chinesa popular de música</string>
-    <string name="youtube_music_lyrics_note">OBSERVAÇÃO: Letras do YouTube Music serão mostradas automaticamente quando não houver outras fontes disponíveis. As letras do YTM geralmente não são sincronizadas</string>
+    <string name="youtube_music_lyrics_note">OBSERVAÇÃO: Letras do AURA Music serão mostradas automaticamente quando não houver outras fontes disponíveis. As letras do YTM geralmente não são sincronizadas</string>
     <string name="enable_lyricsplus">Ativar LyricsPlus</string>
     <string name="enable_lyricsplus_desc">Letras sincronizadas de diversas fontes</string>
     <string name="lyrics_provider_selection">Fonte das letras</string>
@@ -766,7 +766,7 @@
     <string name="android_auto_visible_sections">Seções visíveis</string>
     <string name="android_auto_reorder_hint">Toque em uma seção para ativar ou desativá-la.\nPressione e segure o botão de arrastar para reordenar. A primeira seção será mostrada como padrão</string>
     <string name="android_auto_youtube_playlists">Mostrar playlists sugeridas do YouTube</string>
-    <string name="android_auto_youtube_playlists_desc">Exibe playlists recomendadas do Youtube Music na seção de playlists quando navegando com o Android Auto</string>
+    <string name="android_auto_youtube_playlists_desc">Exibe playlists recomendadas do AURA Music na seção de playlists quando navegando com o Android Auto</string>
     <string name="android_auto_target_playlist">Adição rápida de destino</string>
     <string name="android_auto_target_playlist_desc">Escolha a playlist onde as músicas são salvas quando usando o botão Adicionar Rápido no Android Auto</string>
     <string name="android_auto_target_playlist_auto">Não definido</string>

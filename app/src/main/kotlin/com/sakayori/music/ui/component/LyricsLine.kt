@@ -7,6 +7,7 @@ package com.sakayori.music.ui.component
 
 import android.graphics.BlurMaskFilter
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -35,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -65,6 +67,7 @@ import com.sakayori.music.lyrics.LyricsEntry
 import com.sakayori.music.lyrics.WordTimestamp
 import com.sakayori.music.playback.PlayerConnection
 import com.sakayori.music.ui.screens.settings.LyricsPosition
+import com.sakayori.music.ui.theme.SfProRoundedFontFamily
 import kotlinx.coroutines.isActive
 import kotlin.math.abs
 import kotlin.math.cos
@@ -205,7 +208,11 @@ internal fun LyricsLine(
                 } else if (isAutoScrollEnabled && displayedCurrentLineIndex >= 0) {
                     when (abs(index - displayedCurrentLineIndex)) {
                         0 -> focusedAlpha
-                        1 -> 0.2f; 2 -> 0.2f; 3 -> 0.15f; 4 -> 0.1f; else -> 0.08f
+                        1 -> 0.34f
+                        2 -> 0.24f
+                        3 -> 0.17f
+                        4 -> 0.11f
+                        else -> 0.07f
                     }
                 } else inactiveAlpha
                 
@@ -226,7 +233,7 @@ internal fun LyricsLine(
                     lineHeight = if (item.isBackground) (lyricsTextSize * 0.7f * lyricsLineSpacing).sp else (lyricsTextSize * lyricsLineSpacing).sp,
                     letterSpacing = (-0.5).sp,
                     textAlign = agentTextAlign,
-                    fontFamily = MaterialTheme.typography.bodyLarge.fontFamily,
+                    fontFamily = SfProRoundedFontFamily,
                     platformStyle = PlatformTextStyle(includeFontPadding = false),
                     lineHeightStyle = LineHeightStyle(
                         alignment = LineHeightStyle.Alignment.Center,
@@ -269,12 +276,37 @@ internal fun LyricsLine(
                         alignment = agentTextAlign
                     )
                 } else {
+                    val targetLineBlur = if (
+                        isSynced &&
+                        !isActiveLine &&
+                        !item.isBackground &&
+                        isAutoScrollEnabled &&
+                        !isSelectionModeActive &&
+                        displayedCurrentLineIndex >= 0
+                    ) {
+                        when (abs(index - displayedCurrentLineIndex)) {
+                            0 -> 0.dp
+                            1 -> 0.6.dp
+                            2 -> 1.2.dp
+                            3 -> 2.0.dp
+                            4 -> 2.8.dp
+                            else -> 3.6.dp
+                        }
+                    } else {
+                        0.dp
+                    }
+                    val animatedLineBlur by animateDpAsState(
+                        targetValue = targetLineBlur,
+                        animationSpec = tween(300),
+                        label = "lyricsLineBlur",
+                    )
                     Text(
                         text = mainText ?: "",
                         style = lyricStyle,
                         color = expressiveAccent,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .then(if (animatedLineBlur > 0.dp) Modifier.blur(animatedLineBlur) else Modifier)
                             .graphicsLayer {
                                 alpha = if (isActiveLine) 1f else if (item.isBackground) focusedAlpha else animatedAlpha
                             }

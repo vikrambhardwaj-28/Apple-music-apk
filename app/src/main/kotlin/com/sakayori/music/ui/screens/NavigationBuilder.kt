@@ -83,6 +83,18 @@ fun NavGraphBuilder.navigationBuilder(
         }
     }
 
+    composable(Screens.Browse.route) {
+        CompositionLocalProvider(LocalPlayerAwareWindowInsets provides LocalTopLevelPlayerAwareWindowInsets.current) {
+            AppleBrowseScreen()
+        }
+    }
+
+    composable(Screens.Radio.route) {
+        CompositionLocalProvider(LocalPlayerAwareWindowInsets provides LocalTopLevelPlayerAwareWindowInsets.current) {
+            AppleRadioScreen()
+        }
+    }
+
     composable(Screens.Search.route) { backStackEntry ->
         val pureBlackEnabled by rememberPreference(PureBlackKey, defaultValue = false)
         val darkTheme by rememberEnumPreference(DarkModeKey, defaultValue = DarkMode.AUTO)

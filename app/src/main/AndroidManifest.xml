@@ -13,6 +13,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
     <!-- Microphone feature for music recognition (not required) -->
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
@@ -237,6 +239,17 @@
             tools:ignore="LockedOrientationActivity" />
 
         <activity
+            android:name=".ui.screens.LockScreenPlayerActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:screenOrientation="portrait"
+            android:showWhenLocked="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.AuraMusic"
+            tools:ignore="LockedOrientationActivity" />
+
+        <activity
             android:name=".recognition.RecognitionLaunchActivity"
             android:excludeFromRecents="true"
             android:exported="false"
@@ -303,15 +316,23 @@
         <meta-data
             android:name="com.google.android.gms.car.application"
             android:resource="@xml/automotive_app_desc" />
-        <!-- Music Widget -->
+        <!-- AURA Music Wide Widget (4x2) -->
         <receiver
             android:name=".widget.MusicWidgetReceiver"
             android:exported="true"
-            android:label="@string/widget_music_player">
+            android:label="AURA Music (Wide)">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="com.sakayori.music.widget.PLAY_PAUSE" />
                 <action android:name="com.sakayori.music.widget.LIKE" />
+                <action android:name="com.sakayori.music.widget.NEXT" />
+                <action android:name="com.sakayori.music.widget.PREVIOUS" />
+                <action android:name="com.sakayori.music.widget.VOL_DOWN" />
+                <action android:name="com.sakayori.music.widget.VOL_UP" />
+                <action android:name="com.sakayori.music.widget.OUTPUT_PANEL" />
+                <action android:name="com.sakayori.music.widget.TOGGLE_LARGE_LYRICS" />
+                <action android:name="com.sakayori.music.widget.SHUFFLE" />
+                <action android:name="com.sakayori.music.widget.REPEAT" />
                 <action android:name="com.sakayori.music.widget.UPDATE_WIDGET" />
             </intent-filter>
 
@@ -320,54 +341,180 @@
                 android:resource="@xml/music_widget_info" />
         </receiver>
 
-
-        <!-- Playlist Widget -->
+        <!-- AURA Music Square Widget (2x2) -->
         <receiver
-            android:name=".widget.PlaylistWidgetReceiver"
+            android:name=".widget.AuraSquareWidgetReceiver"
             android:exported="true"
-            android:label="@string/widget_playlists">
+            android:label="AURA Music (Square)">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.sakayori.music.widget.PLAY_PAUSE" />
+                <action android:name="com.sakayori.music.widget.LIKE" />
+                <action android:name="com.sakayori.music.widget.NEXT" />
+                <action android:name="com.sakayori.music.widget.PREVIOUS" />
+                <action android:name="com.sakayori.music.widget.UPDATE_WIDGET" />
             </intent-filter>
 
             <meta-data
                 android:name="android.appwidget.provider"
-                android:resource="@xml/playlist_widget_info" />
+                android:resource="@xml/aura_square_widget_info" />
         </receiver>
 
-        <!-- Turntable Widget -->
+        <!-- AURA Music Split Widget (4x2) -->
         <receiver
-            android:name=".widget.TurntableWidgetReceiver"
+            android:name=".widget.AuraSplitWidgetReceiver"
             android:exported="true"
-            android:label="@string/widget_turntable">
+            android:label="AURA Music (Split)">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="com.sakayori.music.widget.TURNTABLE_PLAY_PAUSE" />
-                <action android:name="com.sakayori.music.widget.TURNTABLE_LIKE" />
-                <action android:name="com.sakayori.music.widget.UPDATE_TURNTABLE_WIDGET" />
+                <action android:name="com.sakayori.music.widget.PLAY_PAUSE" />
+                <action android:name="com.sakayori.music.widget.LIKE" />
+                <action android:name="com.sakayori.music.widget.NEXT" />
+                <action android:name="com.sakayori.music.widget.PREVIOUS" />
+                <action android:name="com.sakayori.music.widget.UPDATE_WIDGET" />
             </intent-filter>
 
             <meta-data
                 android:name="android.appwidget.provider"
-                android:resource="@xml/turntable_widget_info" />
+                android:resource="@xml/aura_split_widget_info" />
         </receiver>
 
-        <!-- Music Recognizer Widget -->
+        <!-- AURA Music Up Next Widget (4x4) -->
         <receiver
-            android:name=".widget.MusicRecognizerWidgetReceiver"
+            android:name=".widget.AuraQueueWidgetReceiver"
             android:exported="true"
-            android:label="@string/widget_recognizer_name">
+            android:label="AURA Music (Up Next)">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="com.sakayori.music.widget.recognizer.TAP_MIC" />
-                <action android:name="com.sakayori.music.widget.recognizer.UPDATE" />
-                <action android:name="com.sakayori.music.widget.recognizer.RESET" />
+                <action android:name="com.sakayori.music.widget.PLAY_PAUSE" />
+                <action android:name="com.sakayori.music.widget.LIKE" />
+                <action android:name="com.sakayori.music.widget.NEXT" />
+                <action android:name="com.sakayori.music.widget.PREVIOUS" />
+                <action android:name="com.sakayori.music.widget.UPDATE_WIDGET" />
             </intent-filter>
 
             <meta-data
                 android:name="android.appwidget.provider"
-                android:resource="@xml/recognizer_widget_info" />
+                android:resource="@xml/aura_queue_widget_info" />
         </receiver>
+
+        <!-- AURA Music Control Widget (4x3) -->
+        <receiver
+            android:name=".widget.AuraControlWidgetReceiver"
+            android:exported="true"
+            android:label="AURA Music (Control)">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.sakayori.music.widget.PLAY_PAUSE" />
+                <action android:name="com.sakayori.music.widget.LIKE" />
+                <action android:name="com.sakayori.music.widget.NEXT" />
+                <action android:name="com.sakayori.music.widget.PREVIOUS" />
+                <action android:name="com.sakayori.music.widget.VOL_DOWN" />
+                <action android:name="com.sakayori.music.widget.VOL_UP" />
+                <action android:name="com.sakayori.music.widget.SHUFFLE" />
+                <action android:name="com.sakayori.music.widget.REPEAT" />
+                <action android:name="com.sakayori.music.widget.UPDATE_WIDGET" />
+            </intent-filter>
+
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/aura_control_widget_info" />
+        </receiver>
+
+        <!-- AURA Music Large Widget (3x4) -->
+        <receiver
+            android:name=".widget.AuraLargeWidgetReceiver"
+            android:exported="true"
+            android:label="AURA Music (Large)">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.sakayori.music.widget.PLAY_PAUSE" />
+                <action android:name="com.sakayori.music.widget.LIKE" />
+                <action android:name="com.sakayori.music.widget.NEXT" />
+                <action android:name="com.sakayori.music.widget.PREVIOUS" />
+                <action android:name="com.sakayori.music.widget.VOL_DOWN" />
+                <action android:name="com.sakayori.music.widget.VOL_UP" />
+                <action android:name="com.sakayori.music.widget.OUTPUT_PANEL" />
+                <action android:name="com.sakayori.music.widget.TOGGLE_LARGE_LYRICS" />
+                <action android:name="com.sakayori.music.widget.UPDATE_WIDGET" />
+            </intent-filter>
+
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/aura_large_widget_info" />
+        </receiver>
+
+        <!-- AURA Music Glass Widget (4x2) -->
+        <receiver
+            android:name=".widget.AuraGlassWidgetReceiver"
+            android:exported="true"
+            android:label="AURA Music (Glass)">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.sakayori.music.widget.PLAY_PAUSE" />
+                <action android:name="com.sakayori.music.widget.LIKE" />
+                <action android:name="com.sakayori.music.widget.NEXT" />
+                <action android:name="com.sakayori.music.widget.PREVIOUS" />
+                <action android:name="com.sakayori.music.widget.VOL_DOWN" />
+                <action android:name="com.sakayori.music.widget.VOL_UP" />
+                <action android:name="com.sakayori.music.widget.OUTPUT_PANEL" />
+                <action android:name="com.sakayori.music.widget.UPDATE_WIDGET" />
+            </intent-filter>
+
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/aura_glass_widget_info" />
+        </receiver>
+
+        <!-- AURA Music Lock Screen Lyrics Widget (4x3) -->
+        <receiver
+            android:name=".widget.AuraLyricsWidgetReceiver"
+            android:exported="true"
+            android:label="AURA Music (Lock Screen Lyrics)">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.sakayori.music.widget.PLAY_PAUSE" />
+                <action android:name="com.sakayori.music.widget.LIKE" />
+                <action android:name="com.sakayori.music.widget.NEXT" />
+                <action android:name="com.sakayori.music.widget.PREVIOUS" />
+                <action android:name="com.sakayori.music.widget.VOL_DOWN" />
+                <action android:name="com.sakayori.music.widget.VOL_UP" />
+                <action android:name="com.sakayori.music.widget.OUTPUT_PANEL" />
+                <action android:name="com.sakayori.music.widget.SHUFFLE" />
+                <action android:name="com.sakayori.music.widget.REPEAT" />
+                <action android:name="com.sakayori.music.widget.UPDATE_WIDGET" />
+            </intent-filter>
+
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/aura_lyrics_widget_info" />
+        </receiver>
+
+        <!-- AURA Music Island Widget (4x2) -->
+        <receiver
+            android:name=".widget.AuraIslandWidgetReceiver"
+            android:exported="true"
+            android:label="AURA Music (Island)">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.sakayori.music.widget.PLAY_PAUSE" />
+                <action android:name="com.sakayori.music.widget.NEXT" />
+                <action android:name="com.sakayori.music.widget.PREVIOUS" />
+                <action android:name="com.sakayori.music.widget.OUTPUT_PANEL" />
+                <action android:name="com.sakayori.music.widget.SHUFFLE" />
+                <action android:name="com.sakayori.music.widget.REPEAT" />
+                <action android:name="com.sakayori.music.widget.UPDATE_WIDGET" />
+            </intent-filter>
+
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/aura_island_widget_info" />
+        </receiver>
+
+        <service
+            android:name=".widget.AuraLyricsRemoteViewsService"
+            android:exported="false"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
 
         <service
             android:name=".widget.MusicRecognizerWidgetService"

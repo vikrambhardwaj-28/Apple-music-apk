@@ -27,7 +27,7 @@
     <string name="most_played_artists">ศิลปินที่ฟังมากที่สุด</string>
     <string name="most_played_albums">อัลบั้มที่ฟังมากที่สุด</string>
     <string name="search">ค้นหา</string>
-    <string name="search_yt_music">ค้นหาใน YouTube Music…</string>
+    <string name="search_yt_music">ค้นหาใน AURA Music…</string>
     <string name="search_library">ค้นหาในคลังเพลง…</string>
     <string name="filter_library">คลังเพลง</string>
     <string name="filter_liked">ถูกใจ</string>

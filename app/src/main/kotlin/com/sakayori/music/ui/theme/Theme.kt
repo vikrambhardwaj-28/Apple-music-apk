@@ -49,27 +49,24 @@ fun SakayoriTheme(
     val customBgColorInt by rememberPreference(CustomAppBackgroundColorKey, defaultValue = 0)
     val customTextColorInt by rememberPreference(CustomAppTextColorKey, defaultValue = 0)
 
-    // Determine if system dynamic colors should be used (Android S+ and default theme color)
-    val useSystemDynamicColor = (themeColor == DefaultThemeColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
+    // Use Apple Music signature crimson/red palette by default instead of overriding with wallpaper colors
+    val baseColorScheme = rememberDynamicColorScheme(
+        seedColor = themeColor,
+        isDark = darkTheme,
+        specVersion = ColorSpec.SpecVersion.SPEC_2025,
+        style = PaletteStyle.TonalSpot
+    )
 
-    // Select the appropriate color scheme generation method
-    val baseColorScheme = if (useSystemDynamicColor) {
-        // Use standard Material 3 dynamic color functions for system wallpaper colors
-        if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-    } else {
-        // Use materialKolor only when a specific seed color is provided
-        rememberDynamicColorScheme(
-            seedColor = themeColor, // themeColor is guaranteed non-default here
-            isDark = darkTheme,
-            specVersion = ColorSpec.SpecVersion.SPEC_2025,
-            style = PaletteStyle.TonalSpot // Keep existing style
-        )
-    }
-
-    // Apply Dynamic Black Liquid Glass palette refinement
-    val colorScheme = remember(baseColorScheme, pureBlack, darkTheme, customBgColorInt, customTextColorInt) {
+    // Apply Apple Music / Dynamic Black Liquid Glass palette refinement
+    val colorScheme = remember(baseColorScheme, pureBlack, darkTheme, themeColor, customBgColorInt, customTextColorInt) {
+        val appleRed = if (themeColor == DefaultThemeColor) DefaultThemeColor else baseColorScheme.primary
         val base = if (darkTheme) {
             baseColorScheme.copy(
+                primary = appleRed,
+                onPrimary = Color.White,
+                onBackground = Color(0xFFF5F5F7),
+                onSurface = Color(0xFFF5F5F7),
+                onSurfaceVariant = Color(0xFF9A9AA2),
                 background = if (pureBlack) Color.Black else LiquidGlassTokens.ObsidianVoid,
                 surface = if (pureBlack) Color.Black else LiquidGlassTokens.ObsidianVoid,
                 surfaceContainerLowest = Color(0xFF040508),
@@ -81,7 +78,10 @@ fun SakayoriTheme(
                 outlineVariant = Color.White.copy(alpha = 0.14f),
             )
         } else {
-            baseColorScheme
+            baseColorScheme.copy(
+                primary = appleRed,
+                onPrimary = Color.White,
+            )
         }
         var updated = base
         if (customBgColorInt != 0) {

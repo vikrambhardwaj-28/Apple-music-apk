@@ -7,6 +7,7 @@
 
 package com.sakayori.music.ui.utils
 
+import android.util.LruCache
 import kotlin.math.roundToInt
 
 private val GOOGLEUSERCONTENT_SIZE_PATTERN =
@@ -14,13 +15,25 @@ private val GOOGLEUSERCONTENT_SIZE_PATTERN =
 private val GGPHT_SIZE_PATTERN =
     Regex("^(https://yt3\\.ggpht\\.com/[^?=]+)=(?:s\\d+|w\\d+-h\\d+)[^?]*(\\?.*)?$")
 
+private val RESIZE_URL_CACHE = LruCache<String, String>(512)
+
 fun String.resize(
     width: Int? = null,
     height: Int? = null,
 ): String {
     if (width == null && height == null) return this
+    // O(1) prefix gate: skip regex + cache overhead for non-Google/YouTube image hosts
+    if (!startsWith("https://lh3.googleusercontent.com/") &&
+        !startsWith("https://yt3.googleusercontent.com/") &&
+        !startsWith("https://yt3.ggpht.com/")
+    ) {
+        return this
+    }
 
-    GOOGLEUSERCONTENT_SIZE_PATTERN
+    val cacheKey = "${width ?: -1}x${height ?: -1}:$this"
+    RESIZE_URL_CACHE.get(cacheKey)?.let { return it }
+
+    val resized = GOOGLEUSERCONTENT_SIZE_PATTERN
         .matchEntire(this)
         ?.groupValues
         ?.let { group ->
@@ -29,20 +42,18 @@ fun String.resize(
             val query = group[4]
             val targetWidth = width ?: ((height!!.toDouble() * originalWidth) / originalHeight).roundToInt()
             val targetHeight = height ?: ((width!!.toDouble() * originalHeight) / originalWidth).roundToInt()
-            return "${group[1]}=w${targetWidth.coerceAtLeast(1)}-h${targetHeight.coerceAtLeast(1)}-p-l90-rj$query"
+            "${group[1]}=w${targetWidth.coerceAtLeast(1)}-h${targetHeight.coerceAtLeast(1)}-p-l90-rj$query"
         }
-
-    GGPHT_SIZE_PATTERN.matchEntire(this)?.groupValues?.let { group ->
-        val query = group[2]
-        return if (width != null && height != null) {
-            "${group[1]}=w$width-h$height-p-l90-rj$query"
-        } else {
-            "${group[1]}=s${width ?: height}$query"
+        ?: GGPHT_SIZE_PATTERN.matchEntire(this)?.groupValues?.let { group ->
+            val query = group[2]
+            if (width != null && height != null) {
+                "${group[1]}=w$width-h$height-p-l90-rj$query"
+            } else {
+                "${group[1]}=s${width ?: height}$query"
+            }
         }
-    }
+        ?: this
 
-    // ytimg variants are separate assets, not arbitrary size parameters.
-    // Preserve the provider's available URL in metadata; the image loader can
-    // request a higher-resolution candidate with a real HTTP fallback.
-    return this
+    RESIZE_URL_CACHE.put(cacheKey, resized)
+    return resized
 }

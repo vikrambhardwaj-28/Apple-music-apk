@@ -6,8 +6,11 @@
 package com.sakayori.music.playback
 
 import com.sakayori.innertube.YouTube
+import okhttp3.ConnectionPool
+import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import java.net.Proxy
+import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -26,6 +29,14 @@ class PlaybackHttpClient @Inject constructor() {
             val next = Settings(YouTube.proxy, YouTube.proxyAuth)
             if (settings == next) client?.let { return it }
             return OkHttpClient.Builder()
+                .dispatcher(Dispatcher().apply {
+                    maxRequests = 64
+                    maxRequestsPerHost = 16
+                })
+                .connectionPool(ConnectionPool(16, 5, TimeUnit.MINUTES))
+                .connectTimeout(8, TimeUnit.SECONDS)
+                .readTimeout(15, TimeUnit.SECONDS)
+                .retryOnConnectionFailure(true)
                 .proxy(next.proxy)
                 .addInterceptor { chain -> chain.proceed(chain.request()).withBoundedErrorBody() }
                 .proxyAuthenticator { _, response ->

@@ -61,6 +61,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.Indicator
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -166,7 +167,11 @@ import com.sakayori.music.utils.joinToArtistString
 import com.sakayori.music.utils.ArtistNameAliases
 import com.sakayori.music.utils.makeTimeString
 import com.sakayori.music.utils.rememberEnumPreference
+import com.sakayori.music.utils.LocalNetworkSurface
+import com.sakayori.music.utils.NetworkSurface
+import com.sakayori.music.utils.SurfaceNetworkPriority
 import com.sakayori.music.utils.rememberPreference
+import com.sakayori.music.utils.rememberSurfaceImageRequest
 import com.sakayori.music.viewmodels.CommunityPlaylistItem
 import com.sakayori.music.viewmodels.HomeViewModel
 import kotlinx.coroutines.Dispatchers
@@ -272,10 +277,11 @@ fun CommunityPlaylistCard(
                         Row(modifier = Modifier.weight(1f)) {
                             AsyncImage(
                                 model =
-                                    item.songs
-                                        .getOrNull(0)
-                                        ?.thumbnail
-                                        ?.resize(200, 200),
+                                    rememberSurfaceImageRequest(
+                                        data = item.songs.getOrNull(0)?.thumbnail?.resize(720, 720),
+                                        surface = NetworkSurface.HOME,
+                                        sizePx = 480,
+                                    ),
                                 contentDescription = null,
                                 contentScale = ContentScale.Crop,
                                 modifier =
@@ -285,10 +291,11 @@ fun CommunityPlaylistCard(
                             )
                             AsyncImage(
                                 model =
-                                    item.songs
-                                        .getOrNull(1)
-                                        ?.thumbnail
-                                        ?.resize(200, 200),
+                                    rememberSurfaceImageRequest(
+                                        data = item.songs.getOrNull(1)?.thumbnail?.resize(720, 720),
+                                        surface = NetworkSurface.HOME,
+                                        sizePx = 480,
+                                    ),
                                 contentDescription = null,
                                 contentScale = ContentScale.Crop,
                                 modifier =
@@ -300,10 +307,11 @@ fun CommunityPlaylistCard(
                         Row(modifier = Modifier.weight(1f)) {
                             AsyncImage(
                                 model =
-                                    item.songs
-                                        .getOrNull(2)
-                                        ?.thumbnail
-                                        ?.resize(200, 200),
+                                    rememberSurfaceImageRequest(
+                                        data = item.songs.getOrNull(2)?.thumbnail?.resize(720, 720),
+                                        surface = NetworkSurface.HOME,
+                                        sizePx = 480,
+                                    ),
                                 contentDescription = null,
                                 contentScale = ContentScale.Crop,
                                 modifier =
@@ -313,10 +321,11 @@ fun CommunityPlaylistCard(
                             )
                             AsyncImage(
                                 model =
-                                    item.songs
-                                        .getOrNull(3)
-                                        ?.thumbnail
-                                        ?.resize(200, 200),
+                                    rememberSurfaceImageRequest(
+                                        data = item.songs.getOrNull(3)?.thumbnail?.resize(720, 720),
+                                        surface = NetworkSurface.HOME,
+                                        sizePx = 480,
+                                    ),
                                 contentDescription = null,
                                 contentScale = ContentScale.Crop,
                                 modifier =
@@ -335,6 +344,7 @@ fun CommunityPlaylistCard(
                     Text(
                         text = item.playlist.title,
                         style = MaterialTheme.typography.titleMedium,
+                        color = Color.White,
                         maxLines = 2,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     )
@@ -344,8 +354,8 @@ fun CommunityPlaylistCard(
                             item.playlist.author?.let {
                                 ArtistNameAliases.resolve(artistNameAliases, it.id, it.name)
                             }.orEmpty(),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White.copy(alpha = 0.55f),
                         maxLines = 1,
                     )
                 }
@@ -370,7 +380,7 @@ fun CommunityPlaylistCard(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         AsyncImage(
-                            model = song.thumbnail.resize(200, 200),
+                            model = rememberSurfaceImageRequest(data = song.thumbnail.resize(720, 720), surface = NetworkSurface.HOME, sizePx = 480),
                             contentDescription = null,
                             modifier =
                                 Modifier
@@ -382,6 +392,7 @@ fun CommunityPlaylistCard(
                             Text(
                                 text = song.title,
                                 style = MaterialTheme.typography.bodyMedium,
+                                color = Color.White,
                                 maxLines = 1,
                                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                             )
@@ -389,8 +400,8 @@ fun CommunityPlaylistCard(
                                 text = song.artists.joinToArtistString(" ${stringResource(R.string.and)} ") {
                                     ArtistNameAliases.resolve(artistNameAliases, it.id, it.name)
                                 },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White.copy(alpha = 0.58f),
                                 maxLines = 1,
                                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                             )
@@ -557,11 +568,10 @@ fun DailyDiscoverCard(
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             AsyncImage(
                 model =
-                    ImageRequest
-                        .Builder(LocalContext.current)
-                        .data(dailyDiscover.recommendation.thumbnail?.resize(1080, 1080))
-                        .crossfade(true)
-                        .build(),
+                    rememberSurfaceImageRequest(
+                        data = dailyDiscover.recommendation.thumbnail?.resize(1080, 1080),
+                        surface = NetworkSurface.HOME,
+                    ),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier =
@@ -598,9 +608,12 @@ fun DailyDiscoverCard(
                     Column {
                         Text(
                             text = dailyDiscover.recommendation.title,
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.titleLarge,
                             color = Color.White,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                         )
+                        Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text =
                                 buildString {
@@ -612,38 +625,20 @@ fun DailyDiscoverCard(
                                             }.orEmpty(),
                                     )
                                     if (playCount > 0) {
-                                        append(" | $playCount $playsString")
+                                        append(" • $playCount $playsString")
                                     }
                                 },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Color.White.copy(alpha = 0.7f),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.62f),
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                         )
                     }
 
-                    val messages =
-                        listOf(
-                            R.string.daily_discover_sounds_like,
-                            R.string.daily_discover_because_you_listen_to,
-                            R.string.daily_discover_similar_to,
-                            R.string.daily_discover_based_on,
-                            R.string.daily_discover_for_fans_of,
-                        )
-                    val messageRes =
-                        remember(dailyDiscover.seed.id) {
-                            messages[kotlin.math.abs(dailyDiscover.seed.id.hashCode()) % messages.size]
-                        }
-
                     Text(
-                        text =
-                            stringResource(
-                                messageRes,
-                                "${dailyDiscover.seed.title} • ${dailyDiscover.seed.artists.joinToArtistString(" ${stringResource(R.string.and)} ") {
-                                    ArtistNameAliases.resolve(artistNameAliases, it.id, it.name)
-                                }}",
-                            ),
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
-                        color = Color.White.copy(alpha = 0.6f),
+                        text = dailyDiscover.seed.title,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White.copy(alpha = 0.55f),
                         maxLines = 1,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     )
@@ -654,6 +649,9 @@ fun DailyDiscoverCard(
 }
 
 private val PODCAST_SKIP_TITLES = listOf("your shows", "episodes for later", "podcast channels", "new episodes")
+
+private fun shortenSectionTitle(raw: String): String =
+    raw.trim().let { if (it.length > 26) it.substring(0, 25).trimEnd() + "…" else it }
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -1158,6 +1156,81 @@ fun HomeScreen(
         forgottenFavoritesLazyGridState.scrollToItem(0)
     }
 
+    val context = LocalContext.current
+    val activeSurface by SurfaceNetworkPriority.activeSurface.collectAsStateWithLifecycle()
+    LaunchedEffect(
+        activeSurface,
+        selectedChip,
+        homeSections,
+        quickPicks,
+        communityPlaylists,
+        dailyDiscover,
+        keepListening,
+        accountPlaylists,
+        forgottenFavorites,
+        similarRecommendations,
+        homePage?.sections,
+        savedPodcastShows,
+        episodesForLater,
+        speedDialItems,
+    ) {
+        if (activeSurface == NetworkSurface.HOME) {
+            val orderedUrls =
+                buildList {
+                    if (selectedChip == null) {
+                        dailyDiscover?.forEach { it.recommendation.thumbnail?.resize(1080, 1080)?.let(::add) }
+                        quickPicks?.forEach { it.song.thumbnailUrl?.resize(1080, 1080)?.let(::add) }
+                        homePage?.sections?.flatMap { it.items }?.forEach {
+                            it.thumbnail?.resize(1080, 1080)?.let(::add)
+                        }
+                    }
+                    if (selectedChip?.title?.contains("Podcast", ignoreCase = true) == true) {
+                        savedPodcastShows.forEach { it.thumbnail?.resize(720, 720)?.let(::add) }
+                        episodesForLater.forEach { it.thumbnail?.resize(720, 720)?.let(::add) }
+                    }
+                    homeSections.forEach { section ->
+                        when (section) {
+                            HomeSection.SpeedDial ->
+                                speedDialItems.forEach { it.thumbnail?.resize(720, 720)?.let(::add) }
+                            HomeSection.QuickPicks ->
+                                quickPicks?.forEach { it.song.thumbnailUrl?.resize(720, 720)?.let(::add) }
+                            HomeSection.FromTheCommunity ->
+                                communityPlaylists?.forEach { cp ->
+                                    cp.songs.take(4).forEach { s -> s.thumbnail.resize(720, 720).let(::add) }
+                                }
+                            HomeSection.DailyDiscover ->
+                                dailyDiscover?.forEach { it.recommendation.thumbnail?.resize(1080, 1080)?.let(::add) }
+                            HomeSection.KeepListening ->
+                                keepListening?.forEach { it.thumbnailUrl?.resize(720, 720)?.let(::add) }
+                            HomeSection.AccountPlaylists ->
+                                accountPlaylists?.forEach { it.thumbnail?.resize(720, 720)?.let(::add) }
+                            HomeSection.ForgottenFavorites ->
+                                forgottenFavorites?.forEach { it.song.thumbnailUrl?.resize(720, 720)?.let(::add) }
+                            is HomeSection.SimilarRecommendation ->
+                                similarRecommendations?.getOrNull(section.index)?.items?.forEach {
+                                    it.thumbnail?.resize(720, 720)?.let(::add)
+                                }
+                            is HomeSection.HomePageSection ->
+                                homePage?.sections?.getOrNull(section.index)?.items?.forEach {
+                                    it.thumbnail?.resize(720, 720)?.let(::add)
+                                }
+                            HomeSection.MoodAndGenres -> Unit
+                        }
+                    }
+                }.distinct()
+            if (orderedUrls.isNotEmpty()) {
+                SurfaceNetworkPriority.prefetchOrdered(
+                    context = context,
+                    urls = orderedUrls,
+                    surface = NetworkSurface.HOME,
+                    sizePx = 720,
+                    batchSize = 4,
+                )
+            }
+        }
+    }
+
+    CompositionLocalProvider(LocalNetworkSurface provides NetworkSurface.HOME) {
     PullToRefreshBox(
         state = pullRefreshState,
         isRefreshing = isRefreshing,
@@ -1335,8 +1408,8 @@ fun HomeScreen(
                         sectionData?.let {
                             item(key = "1_chip_section_title_${section.index}") {
                                 NavigationTitle(
-                                    title = sectionData.title,
-                                    label = sectionData.label,
+                                    title = shortenSectionTitle(sectionData.title),
+                                    label = sectionData.label?.takeIf { it.length <= 24 },
                                     thumbnail =
                                         sectionData.thumbnail?.let { thumbnailUrl ->
                                             {
@@ -1459,6 +1532,18 @@ fun HomeScreen(
                             }
                         }
                     }
+                }
+
+                if (selectedChip == null) {
+                    appleMusicHomeSections(
+                        quickPicks = quickPicks,
+                        dailyDiscover = dailyDiscover,
+                        homeSections = homePage?.sections,
+                        playerConnection = playerConnection,
+                        autoRadioQueue = autoRadioQueue,
+                        isListenTogetherGuest = isListenTogetherGuest,
+                        onNavigate = { route -> navController.navigate(route) },
+                    )
                 }
 
                 homeSections.forEach { section ->
@@ -1902,7 +1987,7 @@ fun HomeScreen(
                             communityPlaylists?.takeIf { it.isNotEmpty() }?.let { playlists ->
                                 item(key = "community_playlists_title") {
                                     NavigationTitle(
-                                        title = stringResource(R.string.from_the_community),
+                                        title = "Community",
                                     )
                                 }
 
@@ -1937,7 +2022,7 @@ fun HomeScreen(
                         HomeSection.DailyDiscover -> {
                             dailyDiscover?.takeIf { it.isNotEmpty() }?.let { discoverList ->
                                 item(key = "daily_discover_title") {
-                                    val title = stringResource(R.string.your_daily_discover)
+                                    val title = "Daily Mix"
                                     NavigationTitle(
                                         title = title,
                                         onPlayAllClick = {
@@ -2013,7 +2098,7 @@ fun HomeScreen(
                             keepListening?.takeIf { it.isNotEmpty() }?.let { keepListening ->
                                 item(key = "keep_listening_title") {
                                     NavigationTitle(
-                                        title = stringResource(R.string.keep_listening),
+                                        title = "Continue",
                                     )
                                 }
 
@@ -2112,7 +2197,7 @@ fun HomeScreen(
                         HomeSection.ForgottenFavorites -> {
                             forgottenFavorites?.takeIf { it.isNotEmpty() }?.let { forgottenFavorites ->
                                 item(key = "forgotten_favorites_title") {
-                                    val forgottenFavoritesTitle = stringResource(R.string.forgotten_favorites)
+                                    val forgottenFavoritesTitle = "Throwbacks"
                                     NavigationTitle(
                                         title = forgottenFavoritesTitle,
                                         onPlayAllClick =
@@ -2307,8 +2392,8 @@ fun HomeScreen(
 
                                 item(key = "home_section_title_${section.index}") {
                                     NavigationTitle(
-                                        title = sectionData.title,
-                                        label = sectionData.label,
+                                        title = shortenSectionTitle(sectionData.title),
+                                        label = sectionData.label?.takeIf { it.length <= 24 },
                                         thumbnail =
                                             sectionData.thumbnail?.let { thumbnailUrl ->
                                                 {
@@ -2479,7 +2564,7 @@ fun HomeScreen(
                             explorePage?.moodAndGenres?.let { moodAndGenres ->
                                 item(key = "mood_and_genres_title") {
                                     NavigationTitle(
-                                        title = stringResource(R.string.mood_and_genres),
+                                        title = "Moods",
                                         onClick = {
                                             navController.navigate("mood_and_genres")
                                         },
@@ -2641,10 +2726,8 @@ fun HomeScreen(
                         }
                     }
                 },
-                onRecognitionClick = {
-                    navController.navigate("recognition")
-                },
             )
         }
+    }
     }
 }
