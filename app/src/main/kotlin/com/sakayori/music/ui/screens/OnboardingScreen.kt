@@ -97,7 +97,7 @@ fun OnboardingScreen(
                 ),
             ),
             OnboardingPage(
-                imageRes = R.drawable.onboarding_bg_2,
+                imageRes = R.drawable.onboarding_bg_1,
                 showWordmark = false,
                 title = "Your Sound. Your Universe.",
                 subtitle = "Millions of tracks, every genre you love.",
