@@ -6,21 +6,15 @@
 package com.sakayori.music.ui.theme
 
 import android.graphics.Bitmap
-import android.os.Build
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.SaverScope
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.luminance
@@ -28,7 +22,6 @@ import com.sakayori.music.constants.CustomAppBackgroundColorKey
 import com.sakayori.music.constants.CustomAppTextColorKey
 import com.sakayori.music.utils.rememberPreference
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.palette.graphics.Palette
 import com.materialkolor.PaletteStyle
@@ -36,7 +29,7 @@ import com.materialkolor.dynamiccolor.ColorSpec
 import com.materialkolor.rememberDynamicColorScheme
 import com.materialkolor.score.Score
 
-val DefaultThemeColor = Color(0xFFFA2D48) // Apple Music signature crimson/red accent
+val DefaultThemeColor = Color(0xFFFF3B6B) // Midnight Pulse Rose-Magenta accent
 
 @Composable
 fun SakayoriTheme(
@@ -45,11 +38,9 @@ fun SakayoriTheme(
     themeColor: Color = DefaultThemeColor,
     content: @Composable () -> Unit,
 ) {
-    val context = LocalContext.current
     val customBgColorInt by rememberPreference(CustomAppBackgroundColorKey, defaultValue = 0)
     val customTextColorInt by rememberPreference(CustomAppTextColorKey, defaultValue = 0)
 
-    // Use Apple Music signature crimson/red palette by default instead of overriding with wallpaper colors
     val baseColorScheme = rememberDynamicColorScheme(
         seedColor = themeColor,
         isDark = darkTheme,
@@ -57,30 +48,35 @@ fun SakayoriTheme(
         style = PaletteStyle.TonalSpot
     )
 
-    // Apply Apple Music / Dynamic Black Liquid Glass palette refinement
+    // Midnight Obsidian + Pulse Rose Glass palette refinement
     val colorScheme = remember(baseColorScheme, pureBlack, darkTheme, themeColor, customBgColorInt, customTextColorInt) {
-        val appleRed = if (themeColor == DefaultThemeColor) DefaultThemeColor else baseColorScheme.primary
+        val accent = if (themeColor == DefaultThemeColor) DefaultThemeColor else baseColorScheme.primary
         val base = if (darkTheme) {
             baseColorScheme.copy(
-                primary = appleRed,
+                primary = accent,
                 onPrimary = Color.White,
-                onBackground = Color(0xFFF5F5F7),
-                onSurface = Color(0xFFF5F5F7),
-                onSurfaceVariant = Color(0xFF9A9AA2),
+                secondary = LiquidGlassTokens.VioletAccent,
+                onSecondary = Color.White,
+                tertiary = LiquidGlassTokens.CyanAccent,
+                onBackground = Color(0xFFF7F8FC),
+                onSurface = Color(0xFFF7F8FC),
+                onSurfaceVariant = Color(0xFF9BA3B8),
                 background = if (pureBlack) Color.Black else LiquidGlassTokens.ObsidianVoid,
                 surface = if (pureBlack) Color.Black else LiquidGlassTokens.ObsidianVoid,
-                surfaceContainerLowest = Color(0xFF040508),
-                surfaceContainerLow = Color(0xFF080A0F),
-                surfaceContainer = Color(0xFF0D1018),
-                surfaceContainerHigh = Color(0xFF131722),
-                surfaceContainerHighest = Color(0xFF1A1F2E),
-                surfaceVariant = Color(0xFF141824),
-                outlineVariant = Color.White.copy(alpha = 0.14f),
+                surfaceContainerLowest = Color(0xFF05060A),
+                surfaceContainerLow = Color(0xFF0A0D14),
+                surfaceContainer = Color(0xFF0F121B),
+                surfaceContainerHigh = Color(0xFF161B29),
+                surfaceContainerHighest = Color(0xFF1E2436),
+                surfaceVariant = Color(0xFF161B29),
+                outlineVariant = Color.White.copy(alpha = 0.12f),
             )
         } else {
             baseColorScheme.copy(
-                primary = appleRed,
+                primary = accent,
                 onPrimary = Color.White,
+                secondary = LiquidGlassTokens.VioletAccent,
+                onSecondary = Color.White,
             )
         }
         var updated = base
@@ -106,10 +102,9 @@ fun SakayoriTheme(
         updated
     }
 
-    // Use standard MaterialTheme instead of MaterialExpressiveTheme
     MaterialTheme(
         colorScheme = colorScheme,
-        typography = AppTypography, // Use the defined AppTypography
+        typography = AppTypography,
         content = content
     )
 }
@@ -131,13 +126,13 @@ fun Bitmap.extractGradientColors(): List<Color> {
         .swatches
         .associate { it.rgb to it.population }
 
-    val orderedColors = Score.score(extractedColors, 2, 0xff4285f4.toInt(), true)
+    val orderedColors = Score.score(extractedColors, 2, 0xff8b5cf6.toInt(), true)
         .sortedByDescending { Color(it).luminance() }
 
     return if (orderedColors.size >= 2)
         listOf(Color(orderedColors[0]), Color(orderedColors[1]))
     else
-        listOf(Color(0xFF595959), Color(0xFF0D0D0D))
+        listOf(Color(0xFF4C1D95), Color(0xFF07080D))
 }
 
 fun ColorScheme.pureBlack(apply: Boolean) =
@@ -152,18 +147,18 @@ val ColorSaver = object : Saver<Color, Int> {
 }
 
 /**
- * Dynamic Black Liquid Glass surface modifier used across cards, controls, and bars.
+ * Layered obsidian glass surface modifier used across cards, controls, and bars.
  */
 @Composable
 fun Modifier.glassBackground(
-    color: Color = LiquidGlassTokens.ObsidianSurface.copy(alpha = 0.68f),
+    color: Color = LiquidGlassTokens.ObsidianSurface.copy(alpha = 0.78f),
     shape: Shape = MaterialTheme.shapes.medium
 ): Modifier = this.liquidGlass(
     shape = shape,
     tintColor = if (color.alpha < 0.99f) color.copy(alpha = 1f) else LiquidGlassTokens.ObsidianSurface,
-    tintAlpha = color.alpha.coerceIn(0.18f, 0.78f),
+    tintAlpha = color.alpha.coerceIn(0.24f, 0.88f),
     accentColor = MaterialTheme.colorScheme.primary,
-    accentGlowAlpha = 0.08f,
-    borderWidth = 0.85.dp,
-    highlightAlpha = 0.24f,
+    accentGlowAlpha = 0.12f,
+    borderWidth = 0.8.dp,
+    highlightAlpha = 0.22f,
 )

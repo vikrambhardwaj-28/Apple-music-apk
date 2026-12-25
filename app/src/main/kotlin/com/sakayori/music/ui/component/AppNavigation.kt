@@ -64,7 +64,6 @@ import com.sakayori.music.ui.theme.LocalLiquidHazeState
 import com.sakayori.music.ui.theme.liquidGlass
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
-import com.sakayori.music.ui.theme.liquidGlassPill
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 
@@ -81,7 +80,6 @@ private fun isRouteSelected(currentRoute: String?, screenRoute: String, navigati
     if (navigationItems.any { it.route == screenRoute } &&
         currentRoute.startsWith("$screenRoute/")) return true
 
-    // Fix: match the route template, not the resolved route
     if (screenRoute == "search_input" &&
         (currentRoute.startsWith("search/") || currentRoute == "search/{query}")) return true
 
@@ -97,19 +95,19 @@ fun AppNavigationRail(
     pureBlack: Boolean = false,
     onSearchLongClick: (() -> Unit)? = null
 ) {
-    val containerColor = if (pureBlack) Color.Black.copy(alpha = 0.85f) else LiquidGlassTokens.ObsidianSurface.copy(alpha = 0.78f)
+    val containerColor = if (pureBlack) Color.Black.copy(alpha = 0.90f) else LiquidGlassTokens.ObsidianSurface.copy(alpha = 0.88f)
     val haptics = LocalHapticFeedback.current
     val viewConfiguration = LocalViewConfiguration.current
 
     NavigationRail(
         modifier = modifier.liquidGlass(
-            shape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp),
+            shape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp),
             tintColor = containerColor,
-            tintAlpha = 0.56f,
+            tintAlpha = 0.84f,
             accentColor = MaterialTheme.colorScheme.primary,
-            accentGlowAlpha = 0.08f,
-            blurBackdrop = true,
-            blurRadius = 24.dp,
+            accentGlowAlpha = 0.14f,
+            borderWidth = 0.8.dp,
+            highlightAlpha = 0.24f,
         ),
         containerColor = Color.Transparent
     ) {
@@ -164,7 +162,7 @@ fun AppNavigationRail(
                     Icon(
                         painter = painterResource(id = iconRes),
                         contentDescription = stringResource(screen.titleId),
-                        modifier = Modifier.size(if (isSelected) 32.dp else 28.dp),
+                        modifier = Modifier.size(if (isSelected) 30.dp else 26.dp),
                     )
                 }
             )
@@ -195,138 +193,163 @@ fun AppNavigationBar(
         remember(windowInfo.containerSize.width, configuration.orientation) {
             (windowInfo.containerSize.width / density.density) >= 600f && configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         }
-    val appleMusicRed = Color(0xFFFC3C44)
-    val inactiveGrey = Color(0xFFAEAEB2)
+    val inactiveGrey = Color(0xFF9BA3B8)
     val barHeight = if (slimNav) 58.dp else 66.dp
-    val barShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    val barShape = RoundedCornerShape(30.dp)
     val hazeState = LocalLiquidHazeState.current
-    val glassTint = if (pureBlack) Color(0xFF0A0A0D) else Color(0xFF202023)
+    val glassTint = if (pureBlack) Color(0xFF06070B) else LiquidGlassTokens.ObsidianSurface
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .clip(barShape)
-            .then(
-                if (hazeState != null) {
-                    Modifier.hazeEffect(state = hazeState) {
-                        blurEnabled = true
-                        blurRadius = 22.dp
-                        backgroundColor = glassTint
-                        tints = listOf(HazeTint(glassTint.copy(alpha = 0.72f)))
-                        noiseFactor = 0.03f
-                    }
-                } else {
-                    Modifier.background(glassTint.copy(alpha = 0.80f), barShape)
-                },
-            )
-            .border(
-                width = 0.7.dp,
-                brush = Brush.verticalGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = 0.24f),
-                        Color.White.copy(alpha = 0.05f),
-                    ),
-                ),
-                shape = barShape,
-            )
-            .padding(bottom = bottomInset),
-        contentAlignment = Alignment.TopCenter,
+            .padding(
+                start = 12.dp,
+                end = 12.dp,
+                bottom = bottomInset + 8.dp,
+            ),
+        contentAlignment = Alignment.Center,
     ) {
-        Row(
+        Box(
             modifier = Modifier
-                .then(if (isTabletLandscape) Modifier.width(500.dp) else Modifier.fillMaxWidth())
-                .height(barHeight)
-                .padding(horizontal = 6.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically,
+                .then(if (isTabletLandscape) Modifier.width(520.dp) else Modifier.fillMaxWidth())
+                .clip(barShape)
+                .then(
+                    if (hazeState != null) {
+                        Modifier.hazeEffect(state = hazeState) {
+                            blurEnabled = true
+                            blurRadius = 26.dp
+                            backgroundColor = glassTint
+                            tints = listOf(HazeTint(glassTint.copy(alpha = 0.78f)))
+                            noiseFactor = 0.03f
+                        }
+                    } else {
+                        Modifier.background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    glassTint.copy(alpha = 0.94f),
+                                    LiquidGlassTokens.ObsidianVoid.copy(alpha = 0.96f),
+                                ),
+                            ),
+                            barShape,
+                        )
+                    },
+                )
+                .border(
+                    width = 0.85.dp,
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.24f),
+                            activeColor.copy(alpha = 0.16f),
+                            Color.White.copy(alpha = 0.06f),
+                        ),
+                    ),
+                    shape = barShape,
+                ),
+            contentAlignment = Alignment.Center,
         ) {
-            navigationItems.forEach { screen ->
-                val isSelected = remember(currentRoute, screen.route) {
-                    isRouteSelected(currentRoute, screen.route, navigationItems)
-                }
-                val currentIsSelected by rememberUpdatedState(isSelected)
-                val iconRes = remember(isSelected, screen) {
-                    if (isSelected) screen.iconIdActive else screen.iconIdInactive
-                }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(barHeight)
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                navigationItems.forEach { screen ->
+                    val isSelected = remember(currentRoute, screen.route) {
+                        isRouteSelected(currentRoute, screen.route, navigationItems)
+                    }
+                    val currentIsSelected by rememberUpdatedState(isSelected)
+                    val iconRes = remember(isSelected, screen) {
+                        if (isSelected) screen.iconIdActive else screen.iconIdInactive
+                    }
 
-                val isSearchItem = screen == Screens.Search && onSearchLongClick != null
-                val interactionSource = remember { MutableInteractionSource() }
+                    val isSearchItem = screen == Screens.Search && onSearchLongClick != null
+                    val interactionSource = remember { MutableInteractionSource() }
 
-                if (isSearchItem) {
-                    LaunchedEffect(interactionSource) {
-                        var isLongClick = false
-                        interactionSource.interactions.collectLatest { interaction ->
-                            when (interaction) {
-                                is PressInteraction.Press -> {
-                                    isLongClick = false
-                                    delay(viewConfiguration.longPressTimeoutMillis)
-                                    isLongClick = true
-                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    onSearchLongClick.invoke()
-                                }
-                                is PressInteraction.Release -> {
-                                    if (!isLongClick) {
-                                        onItemClick(screen, currentIsSelected)
+                    if (isSearchItem) {
+                        LaunchedEffect(interactionSource) {
+                            var isLongClick = false
+                            interactionSource.interactions.collectLatest { interaction ->
+                                when (interaction) {
+                                    is PressInteraction.Press -> {
+                                        isLongClick = false
+                                        delay(viewConfiguration.longPressTimeoutMillis)
+                                        isLongClick = true
+                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        onSearchLongClick.invoke()
                                     }
-                                }
-                                is PressInteraction.Cancel -> {
-                                    isLongClick = false
+                                    is PressInteraction.Release -> {
+                                        if (!isLongClick) {
+                                            onItemClick(screen, currentIsSelected)
+                                        }
+                                    }
+                                    is PressInteraction.Cancel -> {
+                                        isLongClick = false
+                                    }
                                 }
                             }
                         }
                     }
-                }
 
-                val iconSize by animateDpAsState(
-                    targetValue = if (isSelected) 25.dp else 24.dp,
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioMediumBouncy,
-                        stiffness = Spring.StiffnessMedium,
-                    ),
-                    label = "navIconSize",
-                )
-
-                val itemTint by animateColorAsState(
-                    targetValue = if (isSelected) appleMusicRed else inactiveGrey,
-                    animationSpec = tween(durationMillis = 180),
-                    label = "navItemTint",
-                )
-
-                val itemModifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .clip(RoundedCornerShape(14.dp))
-                    .clickable(
-                        interactionSource = interactionSource,
-                        indication = null,
-                        onClick = {
-                            if (!isSearchItem) {
-                                onItemClick(screen, currentIsSelected)
-                            }
-                        },
+                    val iconSize by animateDpAsState(
+                        targetValue = if (isSelected) 24.dp else 22.dp,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessMedium,
+                        ),
+                        label = "navIconSize",
                     )
 
-                Column(
-                    modifier = itemModifier,
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Icon(
-                        painter = painterResource(id = iconRes),
-                        contentDescription = stringResource(screen.titleId),
-                        tint = itemTint,
-                        modifier = Modifier.size(iconSize),
+                    val itemTint by animateColorAsState(
+                        targetValue = if (isSelected) activeColor else inactiveGrey,
+                        animationSpec = tween(durationMillis = 180),
+                        label = "navItemTint",
                     )
-                    Spacer(modifier = Modifier.height(3.dp))
-                    Text(
-                        text = stringResource(screen.titleId),
-                        color = itemTint,
-                        fontSize = 11.sp,
-                        lineHeight = 12.sp,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+
+                    val pillBg by animateColorAsState(
+                        targetValue = if (isSelected) activeColor.copy(alpha = 0.16f) else Color.Transparent,
+                        animationSpec = tween(durationMillis = 200),
+                        label = "navPillBg",
                     )
+
+                    val itemModifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(pillBg, RoundedCornerShape(22.dp))
+                        .clickable(
+                            interactionSource = interactionSource,
+                            indication = null,
+                            onClick = {
+                                if (!isSearchItem) {
+                                    onItemClick(screen, currentIsSelected)
+                                }
+                            },
+                        )
+
+                    Column(
+                        modifier = itemModifier,
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Icon(
+                            painter = painterResource(id = iconRes),
+                            contentDescription = stringResource(screen.titleId),
+                            tint = itemTint,
+                            modifier = Modifier.size(iconSize),
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = stringResource(screen.titleId),
+                            color = if (isSelected) Color.White else itemTint,
+                            fontSize = 10.sp,
+                            lineHeight = 12.sp,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         }

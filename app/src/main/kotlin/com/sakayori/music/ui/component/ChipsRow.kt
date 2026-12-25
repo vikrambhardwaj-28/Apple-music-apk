@@ -52,9 +52,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.sakayori.music.R
 import com.sakayori.music.ui.screens.OptionStats
+import com.sakayori.music.ui.theme.LiquidGlassTokens
 
 @Composable
 fun <E> ChipsRow(
@@ -64,9 +66,9 @@ fun <E> ChipsRow(
     modifier: Modifier = Modifier,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
 ) {
+    val accent = MaterialTheme.colorScheme.primary
     Row(
-        modifier =
-        modifier
+        modifier = modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState())
             .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal)),
@@ -76,19 +78,24 @@ fun <E> ChipsRow(
         chips.forEach { (value, label) ->
             val selected = currentValue == value
             FilterChip(
-                label = { Text(label) },
+                label = {
+                    Text(
+                        text = label,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    )
+                },
                 selected = selected,
                 colors = FilterChipDefaults.filterChipColors(
-                    containerColor = Color(0xFF0C0E16).copy(alpha = 0.72f),
-                    labelColor = Color.White.copy(alpha = 0.84f),
-                    selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
+                    containerColor = LiquidGlassTokens.ObsidianElevated.copy(alpha = 0.78f),
+                    labelColor = Color(0xFFD6DAE8),
+                    selectedContainerColor = accent.copy(alpha = 0.24f),
                     selectedLabelColor = Color.White,
                 ),
                 onClick = { onValueUpdate(value) },
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(50),
                 border = BorderStroke(
                     width = 0.85.dp,
-                    color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.75f) else Color.White.copy(alpha = 0.16f),
+                    color = if (selected) accent.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.12f),
                 )
             )
 
@@ -109,16 +116,16 @@ fun <Int> ChoiceChipsRow(
     modifier: Modifier = Modifier,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
 ) {
+    val accent = MaterialTheme.colorScheme.primary
     var expandIconDegree by remember { mutableFloatStateOf(0f) }
     val rotationAnimation by animateFloatAsState(
         targetValue = expandIconDegree,
-        animationSpec = tween(durationMillis = 400),
+        animationSpec = tween(durationMillis = 360),
         label = "",
     )
 
     Row(
-        modifier =
-        modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(start = 12.dp)
             .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal)),
@@ -133,13 +140,13 @@ fun <Int> ChoiceChipsRow(
                 },
                 label = {
                     Text(
-                        text =
-                        when (selectedOption) {
+                        text = when (selectedOption) {
                             OptionStats.WEEKS -> stringResource(id = R.string.weeks)
                             OptionStats.MONTHS -> stringResource(id = R.string.months)
                             OptionStats.YEARS -> stringResource(id = R.string.years)
                             OptionStats.CONTINUOUS -> stringResource(id = R.string.continuous)
                         },
+                        fontWeight = FontWeight.SemiBold,
                     )
                 },
                 trailingIcon = {
@@ -149,10 +156,10 @@ fun <Int> ChoiceChipsRow(
                         modifier = Modifier.graphicsLayer(rotationZ = rotationAnimation),
                     )
                 },
-                shape = RoundedCornerShape(18.dp),
-                border = BorderStroke(0.85.dp, Color.White.copy(alpha = 0.16f)),
+                shape = RoundedCornerShape(50),
+                border = BorderStroke(0.85.dp, Color.White.copy(alpha = 0.14f)),
                 colors = AssistChipDefaults.assistChipColors(
-                    containerColor = Color(0xFF0C0E16).copy(alpha = 0.72f),
+                    containerColor = LiquidGlassTokens.ObsidianElevated.copy(alpha = 0.82f),
                     labelColor = Color.White
                 )
             )
@@ -190,8 +197,7 @@ fun <Int> ChoiceChipsRow(
             label = "",
         ) {
             Row(
-                modifier =
-                Modifier
+                modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
                     .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal)),
@@ -201,19 +207,24 @@ fun <Int> ChoiceChipsRow(
 
                     val selected = currentValue == value
                     FilterChip(
-                        label = { Text(label) },
+                        label = {
+                            Text(
+                                text = label,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            )
+                        },
                         selected = selected,
                         colors = FilterChipDefaults.filterChipColors(
-                            containerColor = Color(0xFF0C0E16).copy(alpha = 0.72f),
-                            labelColor = Color.White.copy(alpha = 0.84f),
-                            selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
+                            containerColor = LiquidGlassTokens.ObsidianElevated.copy(alpha = 0.78f),
+                            labelColor = Color(0xFFD6DAE8),
+                            selectedContainerColor = accent.copy(alpha = 0.24f),
                             selectedLabelColor = Color.White,
                         ),
                         onClick = { onValueUpdate(value) },
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(50),
                         border = BorderStroke(
                             width = 0.85.dp,
-                            color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.75f) else Color.White.copy(alpha = 0.16f),
+                            color = if (selected) accent.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.12f),
                         )
                     )
                 }
