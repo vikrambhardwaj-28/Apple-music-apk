@@ -22,6 +22,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -54,22 +55,10 @@ class PlaybackStreamResolver @Inject constructor(
 
     private val lock = Any()
     private val gates = mutableMapOf<StreamLookupKey, Gate>()
-    private val gateCountByMedia = HashMap<String, Int>()
     private val generations = mutableMapOf<String, Long>()
     private var nextGeneration = 0L
     private val results = LinkedHashMap<StreamLookupKey, ResolvedPlaybackStream>(0, 0.75f, true)
-    private val mediaIndex = HashMap<String, MutableSet<StreamLookupKey>>()
     private val concurrency = StreamResolutionLimiter()
-
-    private fun indexKey(key: StreamLookupKey) {
-        mediaIndex.getOrPut(key.mediaId) { HashSet(2) }.add(key)
-    }
-
-    private fun unindexKey(key: StreamLookupKey) {
-        val set = mediaIndex[key.mediaId] ?: return
-        set.remove(key)
-        if (set.isEmpty()) mediaIndex.remove(key.mediaId)
-    }
 
     internal fun profile(quality: AudioQuality): String = when (quality) {
         AudioQuality.AUTO -> if (connectivityManager.isActiveNetworkMetered) "AUTO_METERED" else "AUTO_UNMETERED"
@@ -77,22 +66,14 @@ class PlaybackStreamResolver @Inject constructor(
     }
 
     fun invalidate(mediaId: String) = synchronized(lock) {
-        mediaIndex.remove(mediaId)?.forEach { results.remove(it) }
+        results.keys.removeAll { it.mediaId == mediaId }
         // Missing is invalid, not generation zero. Factories may still hold an old response after
         // its cache entry was evicted; it must not become valid again on a later request.
         generations.remove(mediaId)
     }
 
     fun clientName(mediaId: String): String? = synchronized(lock) {
-        val keys = mediaIndex[mediaId] ?: return@synchronized null
-        var client: String? = null
-        for (k in keys) {
-            val stream = results[k]
-            if (stream != null && isReusable(stream)) {
-                client = stream.playback.streamClient
-            }
-        }
-        client
+        results.values.lastOrNull { it.rendition.mediaId == mediaId && isReusable(it) }?.playback?.streamClient
     }
 
     internal fun canReuse(stream: ResolvedPlaybackStream): Boolean = synchronized(lock) {
@@ -101,27 +82,14 @@ class PlaybackStreamResolver @Inject constructor(
 
     /** A late failure from an older URL must not discard a newer successful lease. */
     internal fun invalidateRejected(stream: ResolvedPlaybackStream) = synchronized(lock) {
-        val mediaId = stream.rendition.mediaId
-        val keys = mediaIndex[mediaId]
-        if (keys != null) {
-            val iterator = keys.iterator()
-            while (iterator.hasNext()) {
-                val key = iterator.next()
-                val cached = results[key]
-                if (cached != null &&
-                    cached.request.copy(requiredKey = stream.request.requiredKey) == stream.request &&
-                    cached.playback.streamUrl == stream.playback.streamUrl &&
-                    cached.playback.streamHeaders == stream.playback.streamHeaders
-                ) {
-                    results.remove(key)
-                    iterator.remove()
-                }
-            }
-            if (keys.isEmpty()) mediaIndex.remove(mediaId)
+        results.entries.removeAll { (_, cached) ->
+            cached.request.copy(requiredKey = stream.request.requiredKey) == stream.request &&
+                cached.playback.streamUrl == stream.playback.streamUrl &&
+                cached.playback.streamHeaders == stream.playback.streamHeaders
         }
         // canReuse also requires the exact response still to be in results. Removing only the
         // rejected lease invalidates captured factories without cancelling a newer pinned alias.
-        forgetIdleGeneration(mediaId)
+        forgetIdleGeneration(stream.rendition.mediaId)
     }
 
     internal suspend fun resolve(
@@ -140,18 +108,7 @@ class PlaybackStreamResolver @Inject constructor(
             )
             // Compatible pinned and unpinned readers share the unfinished request gate. The
             // cached-result check still verifies the exact encoded key for pinned readers.
-            val gateKey = key.copy(requiredKey = null)
-            val existing = gates[gateKey]
-            val resolvedGate = if (existing != null) {
-                existing
-            } else {
-                Gate().also {
-                    gates[gateKey] = it
-                    gateCountByMedia[mediaId] = (gateCountByMedia[mediaId] ?: 0) + 1
-                }
-            }
-            resolvedGate.users++
-            key to resolvedGate
+            key to gates.getOrPut(key.copy(requiredKey = null)) { Gate() }.also { it.users++ }
         }
         try {
             gate.mutex.withLock {
@@ -166,13 +123,15 @@ class PlaybackStreamResolver @Inject constructor(
                     cached(key)?.let { return@withPermit it }
                     val startedAt = SystemClock.elapsedRealtime()
                     val song = database.songEntity(mediaId)
-                    val playback = YTPlayerUtils.playerResponseForPlayback(
-                        videoId = mediaId,
-                        audioQuality = quality,
-                        connectivityManager = connectivityManager,
-                        contentHints = ContentHints(isExplicit = song?.explicit, isUploaded = song?.isUploaded),
-                        requiredFormat = required?.requiredYouTubeFormat(),
-                    ).getOrThrow()
+                    val playback = withTimeout(15_000L) {
+                        YTPlayerUtils.playerResponseForPlayback(
+                            videoId = mediaId,
+                            audioQuality = quality,
+                            connectivityManager = connectivityManager,
+                            contentHints = ContentHints(isExplicit = song?.explicit, isUploaded = song?.isUploaded),
+                            requiredFormat = required?.requiredYouTubeFormat(),
+                        ).getOrThrow()
+                    }
                     currentCoroutineContext().ensureActive()
                     checkCurrent(key)
                     val rendition = AudioRendition.fromYouTube(mediaId, playback)
@@ -194,10 +153,8 @@ class PlaybackStreamResolver @Inject constructor(
                     synchronized(lock) {
                         checkCurrent(key)
                         results[key] = response
-                        indexKey(key)
                         while (results.size > MAX_ENTRIES) {
                             val removed = results.entries.iterator().let { iterator -> iterator.next().key.also { iterator.remove() } }
-                            unindexKey(removed)
                             forgetIdleGeneration(removed.mediaId)
                         }
                     }
@@ -208,11 +165,7 @@ class PlaybackStreamResolver @Inject constructor(
             synchronized(lock) {
                 gate.users--
                 val gateKey = key.copy(requiredKey = null)
-                if (gate.users == 0 && gates[gateKey] === gate) {
-                    gates.remove(gateKey)
-                    val count = (gateCountByMedia[key.mediaId] ?: 1) - 1
-                    if (count <= 0) gateCountByMedia.remove(key.mediaId) else gateCountByMedia[key.mediaId] = count
-                }
+                if (gate.users == 0 && gates[gateKey] === gate) gates.remove(gateKey)
                 forgetIdleGeneration(key.mediaId)
             }
         }
@@ -220,24 +173,13 @@ class PlaybackStreamResolver @Inject constructor(
 
     private fun cached(key: StreamLookupKey): ResolvedPlaybackStream? = synchronized(lock) {
         results[key]?.let { if (isReusable(it)) return@synchronized it }
-        if (results.remove(key) != null) unindexKey(key)
+        results.remove(key)
         // Recheck aliases after waiting on a gate/permit too: another selection may have
         // completed while this pinned request waited. Access through get to retain LRU order.
-        val matched = if (key.requiredKey == null) null else {
-            val keys = mediaIndex[key.mediaId]
-            var foundKey: StreamLookupKey? = null
-            if (keys != null) {
-                for (candidateKey in keys) {
-                    val response = results[candidateKey] ?: continue
-                    if (response.request.copy(requiredKey = key.requiredKey) == key &&
-                        response.rendition.cacheKey == key.requiredKey && isReusable(response)
-                    ) {
-                        foundKey = candidateKey
-                    }
-                }
-            }
-            foundKey
-        }
+        val matched = if (key.requiredKey == null) null else results.entries.lastOrNull { (_, response) ->
+            response.request.copy(requiredKey = key.requiredKey) == key &&
+                response.rendition.cacheKey == key.requiredKey && isReusable(response)
+        }?.key
         matched?.let { results[it] }
     }
 
@@ -255,9 +197,7 @@ class PlaybackStreamResolver @Inject constructor(
             synchronized(lock) { generations[key.mediaId] == key.generation }
 
     private fun forgetIdleGeneration(mediaId: String) {
-        if ((gateCountByMedia[mediaId] ?: 0) == 0 && mediaIndex[mediaId].isNullOrEmpty()) {
-            generations.remove(mediaId)
-        }
+        if (gates.keys.none { it.mediaId == mediaId } && results.keys.none { it.mediaId == mediaId }) generations.remove(mediaId)
     }
 
     private companion object {

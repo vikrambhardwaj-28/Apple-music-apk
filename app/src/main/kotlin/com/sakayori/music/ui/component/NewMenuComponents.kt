@@ -7,7 +7,8 @@ package com.sakayori.music.ui.component
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,8 +20,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,12 +30,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.sakayori.music.ui.theme.liquidGlass
+
+private val AppleActionTileBg = Color(0xFF2C2C2E)
+private val AppleActionTileBorder = Color.White.copy(alpha = 0.06f)
 
 @Composable
 private fun NewActionButton(
@@ -48,16 +51,17 @@ private fun NewActionButton(
     backgroundColor: Color = MaterialTheme.colorScheme.surfaceVariant,
     contentColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
 ) {
-    val animatedBackground by animateColorAsState(
-        targetValue = if (enabled) backgroundColor else backgroundColor.copy(alpha = 0.5f),
-        animationSpec = tween(200),
-        label = "background",
-    )
+    val resolvedBg =
+        if (backgroundColor != MaterialTheme.colorScheme.surfaceVariant) {
+            backgroundColor
+        } else {
+            AppleActionTileBg
+        }
 
-    val animatedContent by animateColorAsState(
-        targetValue = if (enabled) contentColor else contentColor.copy(alpha = 0.5f),
-        animationSpec = tween(200),
-        label = "content",
+    val animatedBackground by animateColorAsState(
+        targetValue = if (enabled) resolvedBg else resolvedBg.copy(alpha = 0.45f),
+        animationSpec = tween(180),
+        label = "action_tile_bg",
     )
 
     var performAction by remember { mutableStateOf(false) }
@@ -69,31 +73,25 @@ private fun NewActionButton(
         }
     }
 
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(14.dp)
     Box(
         modifier =
             modifier
-                .liquidGlass(
-                    shape = shape,
-                    tintColor = if (backgroundColor != MaterialTheme.colorScheme.surfaceVariant) backgroundColor else Color(0xFF0E121D),
-                    tintAlpha = if (enabled) 0.56f else 0.34f,
-                    accentColor = MaterialTheme.colorScheme.primary,
-                    accentGlowAlpha = 0.12f,
-                    borderWidth = 0.9.dp,
-                    highlightAlpha = 0.30f,
-                )
+                .clip(shape)
+                .background(animatedBackground)
+                .border(width = 0.5.dp, color = AppleActionTileBorder, shape = shape)
                 .clickable(enabled = enabled) { performAction = true },
     ) {
         Column(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 12.dp),
+                    .padding(horizontal = 8.dp, vertical = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
             Box(
-                modifier = Modifier.size(28.dp),
+                modifier = Modifier.size(24.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 icon()
@@ -103,8 +101,12 @@ private fun NewActionButton(
 
             Text(
                 text = text,
-                style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp, lineHeight = 14.sp),
-                color = if (enabled) Color.White else Color.White.copy(alpha = 0.5f),
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    lineHeight = 14.sp,
+                ),
+                color = if (enabled) Color.White.copy(alpha = 0.92f) else Color.White.copy(alpha = 0.42f),
                 textAlign = TextAlign.Center,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -123,11 +125,11 @@ fun NewActionGrid(
 
     Column(
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         rows.forEach { row ->
             Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 row.forEach { action ->
                     NewActionButton(
@@ -137,17 +139,13 @@ fun NewActionGrid(
                         modifier = Modifier.weight(1f),
                         enabled = action.enabled,
                         backgroundColor =
-                            if (action.backgroundColor !=
-                                Color.Unspecified
-                            ) {
+                            if (action.backgroundColor != Color.Unspecified) {
                                 action.backgroundColor
                             } else {
                                 MaterialTheme.colorScheme.surfaceVariant
                             },
                         contentColor =
-                            if (action.contentColor !=
-                                Color.Unspecified
-                            ) {
+                            if (action.contentColor != Color.Unspecified) {
                                 action.contentColor
                             } else {
                                 MaterialTheme.colorScheme.onSurfaceVariant

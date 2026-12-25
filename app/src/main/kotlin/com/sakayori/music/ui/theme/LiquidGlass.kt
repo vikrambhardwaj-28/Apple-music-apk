@@ -51,25 +51,25 @@ import dev.chrisbanes.haze.HazeState
 val LocalLiquidHazeState = staticCompositionLocalOf<HazeState?> { null }
 
 object LiquidGlassTokens {
-    // Deep Midnight Obsidian palette
-    val ObsidianVoid = Color(0xFF07080D)
-    val ObsidianSurface = Color(0xFF0F121B)
-    val ObsidianElevated = Color(0xFF171B28)
-    val ObsidianDialog = Color(0xFF121622)
+    // Authentic Apple Music Dark palette
+    val ObsidianVoid = Color(0xFF000000)
+    val ObsidianSurface = Color(0xFF1C1C1E)
+    val ObsidianElevated = Color(0xFF2C2C2E)
+    val ObsidianDialog = Color(0xFF1C1C1E)
 
-    // Modern Pulse Accents
-    val CrimsonAccent = Color(0xFFFF3B6B)
-    val VioletAccent = Color(0xFF8B5CF6)
-    val CyanAccent = Color(0xFF22D3EE)
+    // Apple Music Signature Accents
+    val CrimsonAccent = Color(0xFFFA2D48)
+    val VioletAccent = Color(0xFFFF375F)
+    val CyanAccent = Color(0xFF0A84FF)
 
     val SpecularTop = Color.White.copy(alpha = 0.22f)
-    val SpecularMid = Color.White.copy(alpha = 0.06f)
-    val BorderTopLeft = Color.White.copy(alpha = 0.28f)
-    val BorderBottomRight = Color.White.copy(alpha = 0.05f)
+    val SpecularMid = Color.White.copy(alpha = 0.05f)
+    val BorderTopLeft = Color.White.copy(alpha = 0.24f)
+    val BorderBottomRight = Color.White.copy(alpha = 0.06f)
 }
 
 /**
- * Rich layered ambient backdrop with subtle accent and violet atmospheric depth.
+ * Clean Apple Music dark backdrop with subtle ambient artwork glow.
  */
 @Composable
 fun DynamicBlackLiquidBackdrop(
@@ -85,57 +85,46 @@ fun DynamicBlackLiquidBackdrop(
             .background(
                 Brush.radialGradient(
                     colors = listOf(
-                        accentColor.copy(alpha = 0.18f * clamped),
+                        accentColor.copy(alpha = 0.14f * clamped),
                         Color.Transparent,
                     ),
-                    center = Offset(120f, 180f),
-                    radius = 900f,
-                ),
-            )
-            .background(
-                Brush.radialGradient(
-                    colors = listOf(
-                        LiquidGlassTokens.VioletAccent.copy(alpha = 0.14f * clamped),
-                        Color.Transparent,
-                    ),
-                    center = Offset(920f, 1400f),
-                    radius = 980f,
+                    center = Offset(180f, 140f),
+                    radius = 920f,
                 ),
             ),
     )
 }
 
 /**
- * Layered obsidian glass surface with subtle top-lit specular border.
+ * Apple Music iOS frosted dark glass surface with hairline highlight border.
  */
 @Composable
 fun Modifier.liquidGlass(
     shape: Shape,
     tintColor: Color = LiquidGlassTokens.ObsidianSurface,
-    tintAlpha: Float = 0.78f,
+    tintAlpha: Float = 0.82f,
     accentColor: Color = LiquidGlassTokens.CrimsonAccent,
-    accentGlowAlpha: Float = 0.08f,
-    borderWidth: Dp = 0.8.dp,
-    highlightAlpha: Float = 0.20f,
+    accentGlowAlpha: Float = 0.04f,
+    borderWidth: Dp = 0.6.dp,
+    highlightAlpha: Float = 0.16f,
     blurBackdrop: Boolean = false,
     blurRadius: Dp = 0.dp,
 ): Modifier {
     val baseColor = when {
-        tintColor == Color.Black || tintColor == Color(0xFF040407) -> Color(0xFF06070B)
+        tintColor == Color.Black || tintColor == Color(0xFF040407) -> Color(0xFF0A0A0C)
         else -> tintColor
     }
-    val safeAlpha = tintAlpha.coerceIn(0.22f, 0.96f)
+    val safeAlpha = tintAlpha.coerceIn(0.24f, 0.96f)
     val surfaceBrush = Brush.verticalGradient(
         colors = listOf(
-            baseColor.copy(alpha = (safeAlpha + 0.06f).coerceAtMost(0.98f)),
+            baseColor.copy(alpha = (safeAlpha + 0.04f).coerceAtMost(0.98f)),
             baseColor.copy(alpha = safeAlpha),
         ),
     )
-    val borderBrush = Brush.linearGradient(
+    val borderBrush = Brush.verticalGradient(
         colors = listOf(
-            Color.White.copy(alpha = highlightAlpha.coerceIn(0.08f, 0.36f)),
-            accentColor.copy(alpha = accentGlowAlpha.coerceIn(0f, 0.24f)),
-            Color.White.copy(alpha = 0.04f),
+            Color.White.copy(alpha = highlightAlpha.coerceIn(0.06f, 0.30f)),
+            Color.White.copy(alpha = 0.05f),
         ),
     )
 
@@ -157,34 +146,20 @@ fun Modifier.liquidGlassPill(
     isSelected: Boolean = false,
     blurBackdrop: Boolean = false,
 ): Modifier {
-    val bgBrush = if (isSelected) {
-        Brush.horizontalGradient(
-            colors = listOf(
-                accentColor,
-                accentColor.copy(alpha = 0.82f),
-            ),
-        )
-    } else {
-        Brush.verticalGradient(
-            colors = listOf(
-                Color(0xFF1A1F2E).copy(alpha = 0.86f),
-                Color(0xFF121622).copy(alpha = 0.86f),
-            ),
-        )
-    }
+    val bgColor = if (isSelected) accentColor else Color(0xFF2C2C2E)
     val borderColor = if (isSelected) {
-        Color.White.copy(alpha = 0.28f)
+        Color.White.copy(alpha = 0.18f)
     } else {
-        Color.White.copy(alpha = 0.10f)
+        Color.White.copy(alpha = 0.08f)
     }
     return this
         .clip(shape)
-        .background(bgBrush, shape)
-        .border(width = 0.8.dp, color = borderColor, shape = shape)
+        .background(bgColor, shape)
+        .border(width = 0.6.dp, color = borderColor, shape = shape)
 }
 
 /**
- * Sleek deep obsidian Top App Bar with subtle bottom hairline divider.
+ * Clean Apple Music translucent Top App Bar with hairline divider.
  */
 @Composable
 fun LiquidGlassTopAppBar(
@@ -196,14 +171,9 @@ fun LiquidGlassTopAppBar(
     pureBlack: Boolean = false,
 ) {
     val barBackground = when {
-        transparentOnly -> Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent))
-        pureBlack -> Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.94f), Color.Black.copy(alpha = 0.84f)))
-        else -> Brush.verticalGradient(
-            listOf(
-                LiquidGlassTokens.ObsidianVoid.copy(alpha = 0.96f),
-                LiquidGlassTokens.ObsidianSurface.copy(alpha = 0.86f),
-            ),
-        )
+        transparentOnly -> Color.Transparent
+        pureBlack -> Color.Black.copy(alpha = 0.92f)
+        else -> LiquidGlassTokens.ObsidianVoid.copy(alpha = 0.92f)
     }
 
     Box(
@@ -222,11 +192,11 @@ fun LiquidGlassTopAppBar(
                 .height(56.dp)
                 .padding(horizontal = 10.dp),
         ) {
-            CompositionLocalProvider(LocalContentColor provides Color(0xFFF7F8FC)) {
+            CompositionLocalProvider(LocalContentColor provides Color.White) {
                 navigationIcon()
                 Spacer(modifier = Modifier.width(4.dp))
                 Box(modifier = Modifier.weight(1f)) {
-                    ProvideTextStyle(MaterialTheme.typography.titleLarge.copy(color = Color(0xFFF7F8FC))) {
+                    ProvideTextStyle(MaterialTheme.typography.titleLarge.copy(color = Color.White)) {
                         title()
                     }
                 }
@@ -241,15 +211,15 @@ fun LiquidGlassTopAppBar(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(0.6.dp)
-                    .background(Color.White.copy(alpha = 0.08f)),
+                    .height(0.5.dp)
+                    .background(Color.White.copy(alpha = 0.10f)),
             )
         }
     }
 }
 
 /**
- * Circular glass action button for playlist/album/artist headers.
+ * Apple Music circular frosted action button for playlist/album/artist headers.
  */
 @Composable
 fun LiquidGlassCircleActionButton(
@@ -257,15 +227,15 @@ fun LiquidGlassCircleActionButton(
     contentDescription: String?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    size: Dp = 50.dp,
-    iconSize: Dp = 22.dp,
-    iconTint: Color = Color(0xFFF7F8FC),
-    tintColor: Color = LiquidGlassTokens.ObsidianElevated,
-    tintAlpha: Float = 0.86f,
+    size: Dp = 48.dp,
+    iconSize: Dp = 21.dp,
+    iconTint: Color = LiquidGlassTokens.CrimsonAccent,
+    tintColor: Color = LiquidGlassTokens.ObsidianSurface,
+    tintAlpha: Float = 0.90f,
     accentColor: Color = LiquidGlassTokens.CrimsonAccent,
-    accentGlowAlpha: Float = 0.14f,
-    borderWidth: Dp = 0.85.dp,
-    highlightAlpha: Float = 0.24f,
+    accentGlowAlpha: Float = 0.04f,
+    borderWidth: Dp = 0.6.dp,
+    highlightAlpha: Float = 0.16f,
 ) {
     Box(
         contentAlignment = Alignment.Center,

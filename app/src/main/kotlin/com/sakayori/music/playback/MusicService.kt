@@ -120,6 +120,7 @@ import com.sakayori.music.constants.StreamSourceVisionOSKey
 import com.sakayori.music.constants.StreamSourceWebCreatorKey
 import com.sakayori.music.constants.StreamSourceWebRemixKey
 import com.sakayori.music.constants.AutoplayKey
+import com.sakayori.music.constants.AutoMixEnabledKey
 import com.sakayori.music.constants.CrossfadeDurationKey
 import com.sakayori.music.constants.CrossfadeEnabledKey
 import com.sakayori.music.constants.CrossfadeGaplessKey
@@ -338,10 +339,26 @@ class MusicService :
     private var wasPlayingBeforeVolumeMute = false
     private var isPausedByVolumeMute = false
 
+    private var autoMixEnabled = false
     private var crossfadeEnabled = false
     private var crossfadeDuration = 5000f
     private var crossfadeGapless = true
     private var crossfadeMessage: PlayerMessage? = null
+
+    private fun isTransitionMixEnabled(): Boolean = autoMixEnabled || crossfadeEnabled
+
+    private fun activeTransitionDurationMs(durationMs: Long = player.duration): Float {
+        if (!autoMixEnabled) {
+            return if (durationMs == C.TIME_UNSET || durationMs <= 0L) {
+                crossfadeDuration
+            } else {
+                minOf(crossfadeDuration, durationMs * 0.25f)
+            }
+        }
+        if (durationMs == C.TIME_UNSET || durationMs <= 0L) return 8000f
+        val dynamicTarget = (durationMs * 0.045f).coerceIn(6000f, 12000f)
+        return minOf(dynamicTarget, durationMs * 0.25f)
+    }
 
     private val secondaryPlayerListener =
         object : Player.Listener {
@@ -498,6 +515,7 @@ class MusicService :
     private var secondaryPlayer: ExoPlayer? = null
     private var fadingPlayer: ExoPlayer? = null
     private var isCrossfading = false
+    val isMixingFlow = MutableStateFlow(false)
     private var crossfadeJob: Job? = null
     private var crossfadePreparationJob: Job? = null
     private var crossfadeOutgoingMediaId: String? = null
@@ -819,7 +837,8 @@ class MusicService :
         scope.launch { dataStore.data.collect { startupPrefs = it } }
         preloadMemoryConstrained = getSystemService<ActivityManager>()?.let { it.isLowRamDevice || it.memoryClass < 128 } ?: true
         preloadCacheAvailable = startupPrefs!![MaxSongCacheSizeKey] != 0
-        crossfadeEnabled = startupPrefs!![CrossfadeEnabledKey] ?: false
+        autoMixEnabled = startupPrefs!![AutoMixEnabledKey] ?: false
+        crossfadeEnabled = !autoMixEnabled && (startupPrefs!![CrossfadeEnabledKey] ?: false)
 
         // 3. Connect the processor to the service
         // handled in createExoPlayer
@@ -1145,9 +1164,10 @@ class MusicService :
         combine(
             dataStore.data.map { it[AudioOffload] ?: false },
             dataStore.data.map { it[CrossfadeEnabledKey] ?: false },
-        ) { offloadPref, crossfadeEnabled ->
-            // Force disable offload if crossfade is enabled to prevent volume ramp issues
-            if (crossfadeEnabled) false else offloadPref
+            dataStore.data.map { it[AutoMixEnabledKey] ?: false },
+        ) { offloadPref, crossfadePref, autoMixPref ->
+            // Force disable offload if crossfade or AutoMix is enabled to prevent volume ramp issues
+            if (crossfadePref || autoMixPref) false else offloadPref
         }.distinctUntilChanged()
             .collectLatest(scope) { useOffload ->
                 player.setOffloadEnabled(useOffload)
@@ -1353,21 +1373,31 @@ class MusicService :
 
         combine(
             dataStore.data.map { prefs ->
-                Triple(
-                    prefs[CrossfadeEnabledKey] ?: false,
+                val autoMix = prefs[AutoMixEnabledKey] ?: false
+                val crossfade = !autoMix && (prefs[CrossfadeEnabledKey] ?: false)
+                listOf(
+                    autoMix,
+                    crossfade,
                     prefs[CrossfadeDurationKey] ?: 5f,
                     prefs[CrossfadeGaplessKey] ?: true,
                 )
             },
             listenTogetherManager.roomState,
-        ) { (enabled, duration, gapless), roomState ->
-            Triple(enabled && roomState == null, duration, gapless)
+        ) { values, roomState ->
+            val inRoom = roomState != null
+            val autoMix = (values[0] as Boolean) && !inRoom
+            val crossfade = !autoMix && (values[1] as Boolean) && !inRoom
+            val duration = values[2] as Float
+            val gapless = values[3] as Boolean
+            listOf(autoMix, crossfade, duration, gapless)
         }.distinctUntilChanged()
-            .collect(scope) { (enabled, duration, gapless) ->
-                crossfadeEnabled = enabled
-                crossfadeDuration = duration * 1000f // Convert to ms
-                crossfadeGapless = gapless
+            .collect(scope) { values ->
+                autoMixEnabled = values[0] as Boolean
+                crossfadeEnabled = values[1] as Boolean
+                crossfadeDuration = (values[2] as Float) * 1000f // Convert to ms
+                crossfadeGapless = values[3] as Boolean
                 updateNativePreloading()
+                scheduleCrossfade()
             }
 
         scope.launch {
@@ -1545,7 +1575,8 @@ class MusicService :
 
         val offload = prefs[AudioOffload] ?: false
         val crossfade = prefs[CrossfadeEnabledKey] ?: false
-        player.setOffloadEnabled(!crossfade && offload)
+        val autoMix = prefs[AutoMixEnabledKey] ?: false
+        player.setOffloadEnabled(!crossfade && !autoMix && offload)
         player.skipSilenceEnabled = skipSilence
         val audibility = Audibility(silent = forcedResource != null)
         playerAudibility[player] = audibility
@@ -2570,7 +2601,14 @@ class MusicService :
 
     fun toggleLike() {
         scope.launch {
-            val songToToggle = currentSong.first()
+            val existing = currentSong.first()
+            val metadata = currentMediaMetadata.value
+            if (existing == null && metadata != null) {
+                database.query {
+                    insert(metadata)
+                }
+            }
+            val songToToggle = existing ?: currentSong.first()
             songToToggle?.let { librarySong ->
                 val songEntity = librarySong.song
 
@@ -3550,11 +3588,12 @@ class MusicService :
                 renditionStore.removePlayerCopies(mediaId)
                 YTPlayerUtils.forceRefreshForVideo(mediaId)
                 completion.complete(Unit)
-                cacheClearTasks.remove(mediaId, completion)
             } catch (error: Exception) {
                 completion.completeExceptionally(error)
                 if (error is CancellationException) throw error
                 Timber.tag(TAG).e(error, "Failed to clear playback cache for $mediaId")
+            } finally {
+                cacheClearTasks.remove(mediaId, completion)
             }
         }
     }
@@ -4608,7 +4647,7 @@ class MusicService :
         }
         val eligible = isRunning && player.isPlaying && player.playbackState == Player.STATE_READY &&
             preloadNetworkAllowed && cachedSongCacheEnabled && preloadCacheAvailable &&
-            !preloadMemoryConstrained && !preloadRoomActive && !crossfadeEnabled && !isCrossfading &&
+            !preloadMemoryConstrained && !preloadRoomActive && !isTransitionMixEnabled() && !isCrossfading &&
             castConnectionHandler?.isCasting?.value != true &&
             player.repeatMode != REPEAT_MODE_ONE && nextIndex != C.INDEX_UNSET
         val next = if (eligible) player.currentTimeline.getWindow(nextIndex, Timeline.Window()) else null
@@ -4968,6 +5007,7 @@ class MusicService :
         fadingPlayer?.let(::releaseExoPlayer)
         fadingPlayer = null
         isCrossfading = false
+        isMixingFlow.value = false
         player.removeListener(this)
         sleepTimer?.let { player.removeListener(it) }
         initialBufferRecoveryJob?.cancel()
@@ -5620,14 +5660,17 @@ class MusicService :
     private fun scheduleCrossfade() {
         crossfadeMessage?.cancel()
         crossfadeMessage = null
-        
-        val mediaCrossfadeDuration = crossfadeDuration.toLong()
 
-        if (!crossfadeEnabled || crossfadeDuration <= 0f || player.duration == C.TIME_UNSET || player.duration <= mediaCrossfadeDuration) return
-        if (crossfadeGapless && isNextItemGapless()) return
+        val activeDuration = activeTransitionDurationMs(player.duration)
+        val mediaCrossfadeDuration = activeDuration.toLong()
+
+        if (!isTransitionMixEnabled() || activeDuration <= 0f || player.duration == C.TIME_UNSET || player.duration <= mediaCrossfadeDuration) return
+        if (!autoMixEnabled && crossfadeGapless && isNextItemGapless()) return
         if (!player.hasNextMediaItem() && player.repeatMode != REPEAT_MODE_ONE) return
 
-        val triggerTime = player.duration - mediaCrossfadeDuration
+        // Pre-warm secondary player slightly before the cue so the blend hits smoothly on time.
+        val prewarmLeadMs = if (autoMixEnabled) 1800L else 1200L
+        val triggerTime = (player.duration - mediaCrossfadeDuration - prewarmLeadMs).coerceAtLeast(0L)
         val mediaTimeRemaining = triggerTime - player.currentPosition
         if (mediaTimeRemaining <= 0) return
 
@@ -5751,6 +5794,7 @@ class MusicService :
     private fun performCrossfadeSwap() {
         val nextPlayer = secondaryPlayer ?: return
         isCrossfading = true
+        isMixingFlow.value = true
         val currentPlayer = player
         crossfadeOutgoingMediaId = currentPlayer.currentMediaItem?.mediaId
         crossfadeOutgoingCompleted = currentPlayer.playbackState == Player.STATE_ENDED
@@ -5822,12 +5866,14 @@ class MusicService :
 
         openAudioEffectSession()
 
+        val useAutoMixCurve = autoMixEnabled
+        val transitionDurationMs = activeTransitionDurationMs(fadingPlayer?.duration ?: C.TIME_UNSET)
         crossfadeJob =
             scope.launch {
                 val speed = fadingPlayer?.playbackParameters?.speed?.coerceAtLeast(0.01f) ?: 1f
-                val duration = (crossfadeDuration / speed).toLong()
-                val steps = 20
-                val stepTime = duration / steps
+                val duration = (transitionDurationMs / speed).toLong()
+                val steps = if (useAutoMixCurve) 60 else 40
+                val stepTime = (duration / steps).coerceAtLeast(16L)
                 val startVolume =
                     try {
                         fadingPlayer?.volume ?: 1f
@@ -5844,8 +5890,20 @@ class MusicService :
                     }
 
                     val progress = i / steps.toFloat()
-                    val fadeIn = 1.0f - (1.0f - progress) * (1.0f - progress)
-                    val fadeOut = (1.0f - progress) * (1.0f - progress)
+                    val fadeIn: Float
+                    val fadeOut: Float
+                    if (useAutoMixCurve) {
+                        // Smoothstep S-curve fed into equal-power sine/cosine law for seamless DJ energy.
+                        val smooth = progress * progress * (3f - 2f * progress)
+                        val angle = smooth * (kotlin.math.PI / 2.0)
+                        fadeIn = kotlin.math.sin(angle).toFloat()
+                        fadeOut = kotlin.math.cos(angle).toFloat()
+                    } else {
+                        // Silky cosine-eased crossfade curve.
+                        val eased = (0.5 - 0.5 * kotlin.math.cos(progress * kotlin.math.PI)).toFloat()
+                        fadeIn = eased
+                        fadeOut = 1f - eased
+                    }
 
                     try {
                         player.volume = startVolume * fadeIn
@@ -5881,6 +5939,7 @@ class MusicService :
         fadingPlayer = null
         crossfadeJob = null
         isCrossfading = false
+        isMixingFlow.value = false
         updateNativePreloading()
         applyEffectiveVolume()
         sleepTimer?.notifySongTransition()
@@ -5911,6 +5970,7 @@ class MusicService :
         fadingPlayer?.let(::releaseExoPlayer)
         fadingPlayer = null
         isCrossfading = false
+        isMixingFlow.value = false
         applyEffectiveVolume()
         if (fadingSessionId > 0) closeAudioEffectSession(sessionIdOverride = fadingSessionId, clearNormalizationCache = false)
     }

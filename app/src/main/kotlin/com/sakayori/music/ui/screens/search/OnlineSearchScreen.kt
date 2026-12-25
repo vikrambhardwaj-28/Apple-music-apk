@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -52,6 +53,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.sakayori.music.LocalNavController
 import com.sakayori.innertube.models.AlbumItem
@@ -96,13 +98,15 @@ fun OnlineSearchScreen(
     val database = LocalDatabase.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val menuState = LocalMenuState.current
-    val playerConnection = LocalPlayerConnection.current ?: return
+    val playerConnection = LocalPlayerConnection.current
 
     val coroutineScope = rememberCoroutineScope()
 
     val haptic = LocalHapticFeedback.current
-    val isPlaying by playerConnection.isEffectivelyPlaying.collectAsStateWithLifecycle()
-    val mediaMetadata by playerConnection.mediaMetadata.collectAsStateWithLifecycle()
+    val isPlaying by (playerConnection?.isEffectivelyPlaying?.collectAsStateWithLifecycle()
+        ?: androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) })
+    val mediaMetadata by (playerConnection?.mediaMetadata?.collectAsStateWithLifecycle()
+        ?: androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(null) })
     val viewState by viewModel.viewState.collectAsStateWithLifecycle()
 
     val lazyListState = rememberLazyListState()
@@ -118,9 +122,7 @@ fun OnlineSearchScreen(
     }
 
     LaunchedEffect(query) {
-        snapshotFlow { query }.debounce(300L).collectLatest {
-            viewModel.query.value = it
-        }
+        viewModel.query.value = query
     }
 
     LazyColumn(
@@ -129,7 +131,7 @@ fun OnlineSearchScreen(
         modifier =
             Modifier
                 .fillMaxSize()
-                .background(if (pureBlack) Color.Black else MaterialTheme.colorScheme.background),
+                .background(if (pureBlack) Color.Black else Color(0xFF161618)),
     ) {
         // Show parsed URL item at the top if present
         if (viewState.isUrlQuery && viewState.parsedUrlItem != null) {
@@ -244,9 +246,9 @@ fun OnlineSearchScreen(
                                     when (item) {
                                         is SongItem -> {
                                             if (item.id == mediaMetadata?.id) {
-                                                playerConnection.togglePlayPause()
+                                                playerConnection?.togglePlayPause()
                                             } else {
-                                                playerConnection.playQueue(
+                                                playerConnection?.playQueue(
                                                     if (autoRadioQueue) {
                                                         YouTubeQueue.radio(item.toMediaMetadata())
                                                     } else {
@@ -282,9 +284,9 @@ fun OnlineSearchScreen(
 
                                         is EpisodeItem -> {
                                             if (item.id == mediaMetadata?.id) {
-                                                playerConnection.togglePlayPause()
+                                                playerConnection?.togglePlayPause()
                                             } else {
-                                                playerConnection.playQueue(
+                                                playerConnection?.playQueue(
                                                     YouTubeQueue.radio(item.toMediaMetadata()),
                                                 )
                                                 onDismiss()
@@ -517,9 +519,9 @@ fun OnlineSearchScreen(
                                 when (item) {
                                     is SongItem -> {
                                         if (item.id == mediaMetadata?.id) {
-                                            playerConnection.togglePlayPause()
+                                            playerConnection?.togglePlayPause()
                                         } else {
-                                            playerConnection.playQueue(
+                                            playerConnection?.playQueue(
                                                 if (autoRadioQueue) {
                                                     YouTubeQueue.radio(item.toMediaMetadata())
                                                 } else {
@@ -555,9 +557,9 @@ fun OnlineSearchScreen(
 
                                     is EpisodeItem -> {
                                         if (item.id == mediaMetadata?.id) {
-                                            playerConnection.togglePlayPause()
+                                            playerConnection?.togglePlayPause()
                                         } else {
-                                            playerConnection.playQueue(
+                                            playerConnection?.playQueue(
                                                 YouTubeQueue.radio(item.toMediaMetadata()),
                                             )
                                             onDismiss()
@@ -650,24 +652,31 @@ fun SuggestionItem(
     onFillTextField: () -> Unit,
     pureBlack: Boolean,
 ) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(if (pureBlack) Color.Black else Color(0xFF161618))
+            .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal)),
+    ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier =
-            modifier
+            Modifier
                 .fillMaxWidth()
                 .height(SuggestionItemHeight)
-                .background(if (pureBlack) Color.Black else MaterialTheme.colorScheme.surface)
-                .clickable(onClick = onClick)
-                .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal)),
+                .clickable(onClick = onClick),
     ) {
         Icon(
             painterResource(if (online) R.drawable.search else R.drawable.history),
             contentDescription = null,
-            modifier = Modifier.padding(horizontal = 16.dp).alpha(0.5f),
+            tint = Color(0xFF9D9D9D),
+            modifier = Modifier.padding(horizontal = 16.dp).size(20.dp),
         )
 
         Text(
             text = query,
+            color = Color.White,
+            fontSize = 16.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
@@ -694,5 +703,11 @@ fun SuggestionItem(
                 contentDescription = null,
             )
         }
+    }
+    HorizontalDivider(
+        color = Color.White.copy(alpha = 0.08f),
+        thickness = 0.5.dp,
+        modifier = Modifier.padding(start = 52.dp, end = 16.dp),
+    )
     }
 }

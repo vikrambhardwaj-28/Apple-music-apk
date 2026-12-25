@@ -66,6 +66,7 @@ import com.sakayori.music.ui.component.SongListItem
 import com.sakayori.music.ui.menu.SongMenu
 import com.sakayori.music.viewmodels.LocalFilter
 import com.sakayori.music.viewmodels.LocalSearchViewModel
+import com.sakayori.music.viewmodels.OnlineSearchSuggestionViewModel
 import kotlinx.coroutines.flow.drop
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -76,6 +77,7 @@ fun LocalSearchScreen(
     isFromCache: Boolean = false,
     pureBlack: Boolean,
     viewModel: LocalSearchViewModel = hiltViewModel(),
+    suggestionViewModel: OnlineSearchSuggestionViewModel = hiltViewModel(),
 ) {
     val navController = LocalNavController.current
     val queueSearchedSongsStr = stringResource(R.string.queue_searched_songs)
@@ -101,7 +103,9 @@ fun LocalSearchScreen(
 
     LaunchedEffect(query) {
         viewModel.query.value = query
+        suggestionViewModel.query.value = query
     }
+    val suggestionState by suggestionViewModel.viewState.collectAsStateWithLifecycle()
 
     val configuration = LocalWindowInfo.current
     val isLandscape = configuration.containerSize.width > configuration.containerSize.height
@@ -142,6 +146,36 @@ fun LocalSearchScreen(
                     .only(WindowInsetsSides.Bottom)
                     .asPaddingValues(),
         ) {
+            if (query.isNotBlank() && (suggestionState.history.isNotEmpty() || suggestionState.suggestions.isNotEmpty()) && result.map.isEmpty()) {
+                items(suggestionState.history, key = { "local_hist_${it.query}" }) { history ->
+                    SuggestionItem(
+                        query = history.query,
+                        online = false,
+                        onClick = {
+                            navController.navigate("search/${java.net.URLEncoder.encode(history.query, "UTF-8")}")
+                        },
+                        onFillTextField = {
+                            viewModel.query.value = history.query
+                            suggestionViewModel.query.value = history.query
+                        },
+                        pureBlack = pureBlack,
+                    )
+                }
+                items(suggestionState.suggestions, key = { "local_sugg_$it" }) { suggestion ->
+                    SuggestionItem(
+                        query = suggestion,
+                        online = true,
+                        onClick = {
+                            navController.navigate("search/${java.net.URLEncoder.encode(suggestion, "UTF-8")}")
+                        },
+                        onFillTextField = {
+                            viewModel.query.value = suggestion
+                            suggestionViewModel.query.value = suggestion
+                        },
+                        pureBlack = pureBlack,
+                    )
+                }
+            }
             result.map.forEach { (filter, items) ->
                 if (result.filter == LocalFilter.ALL) {
                     item(key = filter) {

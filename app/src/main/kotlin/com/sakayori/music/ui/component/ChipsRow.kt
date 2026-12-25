@@ -66,14 +66,14 @@ fun <E> ChipsRow(
     modifier: Modifier = Modifier,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
 ) {
-    val accent = MaterialTheme.colorScheme.primary
+    val appleRed = LiquidGlassTokens.CrimsonAccent
     Row(
         modifier = modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState())
             .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal)),
     ) {
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(16.dp))
 
         chips.forEach { (value, label) ->
             val selected = currentValue == value
@@ -81,21 +81,21 @@ fun <E> ChipsRow(
                 label = {
                     Text(
                         text = label,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                     )
                 },
                 selected = selected,
                 colors = FilterChipDefaults.filterChipColors(
-                    containerColor = LiquidGlassTokens.ObsidianElevated.copy(alpha = 0.78f),
-                    labelColor = Color(0xFFD6DAE8),
-                    selectedContainerColor = accent.copy(alpha = 0.24f),
+                    containerColor = LiquidGlassTokens.ObsidianSurface,
+                    labelColor = Color.White.copy(alpha = 0.88f),
+                    selectedContainerColor = appleRed,
                     selectedLabelColor = Color.White,
                 ),
                 onClick = { onValueUpdate(value) },
                 shape = RoundedCornerShape(50),
                 border = BorderStroke(
-                    width = 0.85.dp,
-                    color = if (selected) accent.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.12f),
+                    width = 0.6.dp,
+                    color = if (selected) Color.Transparent else Color.White.copy(alpha = 0.10f),
                 )
             )
 
@@ -116,7 +116,7 @@ fun <Int> ChoiceChipsRow(
     modifier: Modifier = Modifier,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
 ) {
-    val accent = MaterialTheme.colorScheme.primary
+    val appleRed = LiquidGlassTokens.CrimsonAccent
     var expandIconDegree by remember { mutableFloatStateOf(0f) }
     val rotationAnimation by animateFloatAsState(
         targetValue = expandIconDegree,
@@ -127,7 +127,7 @@ fun <Int> ChoiceChipsRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = 12.dp)
+            .padding(start = 16.dp)
             .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal)),
     ) {
         var expanded by remember { mutableStateOf(false) }
@@ -157,9 +157,9 @@ fun <Int> ChoiceChipsRow(
                     )
                 },
                 shape = RoundedCornerShape(50),
-                border = BorderStroke(0.85.dp, Color.White.copy(alpha = 0.14f)),
+                border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.12f)),
                 colors = AssistChipDefaults.assistChipColors(
-                    containerColor = LiquidGlassTokens.ObsidianElevated.copy(alpha = 0.82f),
+                    containerColor = LiquidGlassTokens.ObsidianSurface,
                     labelColor = Color.White
                 )
             )
@@ -210,21 +210,21 @@ fun <Int> ChoiceChipsRow(
                         label = {
                             Text(
                                 text = label,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                             )
                         },
                         selected = selected,
                         colors = FilterChipDefaults.filterChipColors(
-                            containerColor = LiquidGlassTokens.ObsidianElevated.copy(alpha = 0.78f),
-                            labelColor = Color(0xFFD6DAE8),
-                            selectedContainerColor = accent.copy(alpha = 0.24f),
+                            containerColor = LiquidGlassTokens.ObsidianSurface,
+                            labelColor = Color.White.copy(alpha = 0.88f),
+                            selectedContainerColor = appleRed,
                             selectedLabelColor = Color.White,
                         ),
                         onClick = { onValueUpdate(value) },
                         shape = RoundedCornerShape(50),
                         border = BorderStroke(
-                            width = 0.85.dp,
-                            color = if (selected) accent.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.12f),
+                            width = 0.6.dp,
+                            color = if (selected) Color.Transparent else Color.White.copy(alpha = 0.10f),
                         )
                     )
                 }

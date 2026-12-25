@@ -246,6 +246,8 @@ fun LibraryMixScreen(
     val artist = viewModel.artists.collectAsStateWithLifecycle()
     val songs = viewModel.songs.collectAsStateWithLifecycle()
     val playlist = viewModel.playlists.collectAsStateWithLifecycle()
+    val remoteLibraryPlaylists by viewModel.remoteLibraryPlaylists.collectAsStateWithLifecycle()
+    val remoteLibraryAlbums by viewModel.remoteLibraryAlbums.collectAsStateWithLifecycle()
 
     val locale = LocalLocale.current.platformLocale
     val collator = remember(locale) {
@@ -253,8 +255,31 @@ fun LibraryMixScreen(
             strength = Collator.PRIMARY
         }
     }
-    val allItems = remember(albums.value, artist.value, playlist.value, sortType, sortDescending, collator) {
-        val items = albums.value + artist.value + playlist.value
+    val allItems = remember(albums.value, artist.value, playlist.value, remoteLibraryPlaylists, remoteLibraryAlbums, sortType, sortDescending, collator) {
+        val existingPlaylistIds = playlist.value
+            .mapNotNull { it.playlist.browseId?.removePrefix("VL") }
+            .toSet()
+        val extraRemotePlaylists = remoteLibraryPlaylists
+            .filterNot { it.id.removePrefix("VL") in existingPlaylistIds }
+            .map { remote ->
+                Playlist(
+                    playlist = PlaylistEntity(
+                        id = "yt_${remote.id}",
+                        name = remote.title,
+                        browseId = remote.id,
+                        thumbnailUrl = remote.thumbnail,
+                        isEditable = false,
+                        bookmarkedAt = LocalDateTime.now(),
+                        remoteSongCount = remote.songCountText?.let { Regex("""\d+""").find(it)?.value?.toIntOrNull() },
+                        playEndpointParams = remote.playEndpoint?.params,
+                        shuffleEndpointParams = remote.shuffleEndpoint?.params,
+                        radioEndpointParams = remote.radioEndpoint?.params,
+                    ),
+                    songCount = 0,
+                    songThumbnails = listOfNotNull(remote.thumbnail),
+                )
+            }
+        val items = albums.value + artist.value + playlist.value + extraRemotePlaylists
         when (sortType) {
             MixSortType.CREATE_DATE -> {
                 items.sortedBy { item ->

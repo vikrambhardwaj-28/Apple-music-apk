@@ -52,6 +52,8 @@ import com.sakayori.innertube.models.WatchEndpoint
 import com.sakayori.innertube.models.YTItem
 import com.sakayori.innertube.pages.HomePage
 import com.sakayori.music.R
+import com.sakayori.music.db.entities.Artist
+import com.sakayori.music.db.entities.LocalItem
 import com.sakayori.music.db.entities.Song
 import com.sakayori.music.extensions.toMediaItem
 import com.sakayori.music.models.toMediaMetadata
@@ -62,6 +64,7 @@ import com.sakayori.music.ui.utils.resize
 import com.sakayori.music.utils.NetworkSurface
 import com.sakayori.music.utils.rememberSurfaceImageRequest
 import com.sakayori.music.viewmodels.DailyDiscoverItem
+import com.sakayori.music.models.SimilarRecommendation
 
 data class AppleCardData(
     val id: String,
@@ -91,6 +94,8 @@ fun LazyListScope.appleMusicHomeSections(
     autoRadioQueue: Boolean,
     isListenTogetherGuest: Boolean,
     onNavigate: (String) -> Unit,
+    keepListening: List<LocalItem>? = null,
+    similarRecommendations: List<SimilarRecommendation>? = null,
 ) {
     val allSongs =
         buildList {
@@ -154,7 +159,9 @@ fun LazyListScope.appleMusicHomeSections(
 
     val ytItemsPool =
         homeSections
+            ?.filterNot { isPersonalLibraryHomeSection(it.title) }
             ?.flatMap { it.items }
+            ?.filterNot { it is PlaylistItem }
             ?.distinctBy { it.id }
             .orEmpty()
 
@@ -206,8 +213,108 @@ fun LazyListScope.appleMusicHomeSections(
             )
         }
 
-    // 1. Top Picks For You (250dp wide tall cards with diagonal #535353 -> #242424 footer)
-    val topPicksCards = (allSongs + ytCards).take(12)
+    val usedTitles = mutableSetOf<String>()
+    val usedImages = mutableSetOf<String>()
+    fun takeUnique(pool: List<AppleCardData>, maxCount: Int): List<AppleCardData> {
+        val result = mutableListOf<AppleCardData>()
+        for (card in pool) {
+            if (result.size >= maxCount) break
+            val titleKey = card.title.trim().lowercase()
+            val imageKey = card.imageUrl?.substringBefore("?")?.trim().orEmpty()
+            if (titleKey.isNotEmpty() && titleKey in usedTitles) continue
+            if (imageKey.isNotEmpty() && imageKey in usedImages) continue
+            if (titleKey.isNotEmpty()) usedTitles.add(titleKey)
+            if (imageKey.isNotEmpty()) usedImages.add(imageKey)
+            result.add(card)
+        }
+        return result
+    }
+
+    // 1. Top Picks For You — Many related Artists only (no albums, songs, or playlists)
+    // Deduplicate strictly by artist id / normalized name so collab artists sharing a cover aren't dropped
+    val topPickArtistCards =
+        buildList<AppleCardData> {
+            val seenIds = mutableSetOf<String>()
+            val seenNames = mutableSetOf<String>()
+            fun isSquareThumbnail(url: String?): Boolean {
+                val lower = url?.trim()?.lowercase().orEmpty()
+                if (lower.isEmpty()) return false
+                // Reject rectangular YouTube video thumbnails (16:9 / 4:3) so nothing gets cropped in half
+                val isVideoThumb = listOf(
+                    "ytimg",
+                    "/vi/",
+                    "/vi_webp/",
+                    "hqdefault",
+                    "mqdefault",
+                    "sddefault",
+                    "maxresdefault",
+                ).any { lower.contains(it) }
+                return !isVideoThumb
+            }
+
+            fun addArtist(id: String?, name: String?, imageUrl: String?) {
+                val cleanId = id?.trim().orEmpty()
+                val cleanName = name?.trim().orEmpty()
+                // Only valid YouTube Music artist channel IDs (UC...) open cleanly on YouTube.artist()
+                if (!cleanId.startsWith("UC") || cleanName.isEmpty()) return
+                if (!isSquareThumbnail(imageUrl)) return
+                val nameKey = cleanName.lowercase()
+                if (!seenIds.add(cleanId) || !seenNames.add(nameKey)) return
+                add(
+                    AppleCardData(
+                        id = "top_artist_$cleanId",
+                        topMsg = "Artist",
+                        title = cleanName,
+                        subtitle = "Artist",
+                        imageUrl = imageUrl?.resize(1080, 1080),
+                        onClick = { onNavigate("artist/$cleanId") },
+                    ),
+                )
+            }
+
+            // Priority 1: Artists related to what the user listens to (similarRecommendations)
+            similarRecommendations?.forEach { rec ->
+                rec.items.forEach { yt ->
+                    when (yt) {
+                        is ArtistItem -> addArtist(yt.id, yt.title, yt.thumbnail)
+                        is SongItem -> yt.artists.forEach { a -> addArtist(a.id, a.name, yt.thumbnail) }
+                        is AlbumItem -> yt.artists?.forEach { a -> addArtist(a.id, a.name, yt.thumbnail) }
+                        else -> Unit
+                    }
+                }
+            }
+
+            // Priority 2: User's most-played artists from keepListening
+            keepListening?.filterIsInstance<Artist>()?.forEach { artist ->
+                addArtist(artist.id, artist.artist.name, artist.artist.thumbnailUrl)
+            }
+
+            // Priority 3: ArtistItems directly from YouTube Music discovery sections
+            ytItemsPool.filterIsInstance<ArtistItem>().forEach { artist ->
+                addArtist(artist.id, artist.title, artist.thumbnail)
+            }
+
+            // Priority 4: All artists (including featured/collab) from dailyDiscover
+            dailyDiscover?.forEach { item ->
+                val song = item.recommendation as? SongItem ?: return@forEach
+                song.artists.forEach { a -> addArtist(a.id, a.name, song.thumbnail) }
+            }
+
+            // Priority 5: All artists (including featured/collab) from non-video quickPicks
+            quickPicks?.filterNot { it.song.isVideo }?.forEach { song ->
+                song.artists.forEach { a -> addArtist(a.id, a.name, song.song.thumbnailUrl) }
+            }
+
+            // Priority 6: All artists from songs/albums in YouTube Music discovery sections
+            ytItemsPool.forEach { yt ->
+                when (yt) {
+                    is SongItem -> yt.artists.forEach { a -> addArtist(a.id, a.name, yt.thumbnail) }
+                    is AlbumItem -> yt.artists?.forEach { a -> addArtist(a.id, a.name, yt.thumbnail) }
+                    else -> Unit
+                }
+            }
+        }
+    val topPicksCards = topPickArtistCards.take(15)
     if (topPicksCards.isNotEmpty()) {
         item(key = "apple_top_picks_title") {
             Text(
@@ -294,8 +401,17 @@ fun LazyListScope.appleMusicHomeSections(
         }
     }
 
-    // 2. Now in Spatial Audio > (inside #1C1C1C band)
-    val spatialCards = (ytCards.drop(3).ifEmpty { allSongs }).take(10)
+    // 2. Now in Spatial Audio >
+    // Prefer distinct albums from YouTube Music discovery sections first, never repeating Top Picks
+    val ytAlbumIds =
+        ytItemsPool
+            .filter { it is AlbumItem }
+            .map { "yt_${it.id}" }
+            .toSet()
+    val spatialPool = ytCards.filter { it.id in ytAlbumIds } +
+        ytCards.filter { it.id !in ytAlbumIds } +
+        allSongs
+    val spatialCards = takeUnique(spatialPool, 10)
     if (spatialCards.isNotEmpty()) {
         item(key = "apple_spatial_audio_band") {
             Column(
@@ -303,7 +419,7 @@ fun LazyListScope.appleMusicHomeSections(
                     Modifier
                         .fillMaxWidth()
                         .padding(top = 20.dp)
-                        .background(Color(0xFF202023))
+                        .background(Color.Transparent)
                         .padding(vertical = 14.dp),
             ) {
                 Row(
@@ -339,8 +455,8 @@ fun LazyListScope.appleMusicHomeSections(
         }
     }
 
-    // 3. Discover AURA
-    val discoverMoreCards = (allSongs.reversed() + ytCards).distinctBy { it.id }.take(10)
+    // 3. Discover AURA (strictly distinct items not shown in Top Picks or Spatial Audio)
+    val discoverMoreCards = takeUnique(ytCards.reversed() + allSongs.reversed(), 10)
     if (discoverMoreCards.isNotEmpty()) {
         item(key = "apple_discover_more_title") {
             Text(

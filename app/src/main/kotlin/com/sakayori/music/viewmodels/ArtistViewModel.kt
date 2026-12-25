@@ -39,6 +39,7 @@ import com.sakayori.music.utils.reportException
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -52,6 +53,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 import javax.inject.Inject
 import com.sakayori.music.extensions.filterVideoSongs as filterVideoSongsLocal
@@ -97,11 +99,14 @@ class ArtistViewModel @Inject constructor(
         }
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
-    init {
-        viewModelScope.launch {
-            // Load cached page first for instant display, then fetch fresh data
-            loadCachedPage()
+    private var fetchJob: Job? = null
 
+    init {
+        // Start network fetch and cached page read in parallel for fastest possible open
+        viewModelScope.launch {
+            loadCachedPage()
+        }
+        viewModelScope.launch {
             context.dataStore.data
                 .map {
                     Triple(
@@ -145,90 +150,105 @@ class ArtistViewModel @Inject constructor(
     }
 
     fun fetchArtistsFromYTM() {
-        viewModelScope.launch {
+        fetchJob?.cancel()
+        fetchJob = viewModelScope.launch {
             val preferences = context.dataStore.data.first()
             val hideExplicit = preferences[HideExplicitKey] ?: false
             val hideVideoSongs = preferences[HideVideoSongsKey] ?: false
             val hideYoutubeShorts = preferences[HideYoutubeShortsKey] ?: false
-            YouTube.artist(artistId)
+            val result = withContext(Dispatchers.IO) {
+                withTimeoutOrNull(12_000L) {
+                    YouTube.artist(artistId)
+                } ?: YouTube.artist(artistId)
+            }
+            result
                 .onSuccess { page ->
-                    // Collect all items from all sections and resolve artist IDs once
-                    val allItems = page.sections.flatMap { it.items }
-                    val resolvedIdMap = if (allItems.isNotEmpty()) {
-                        YouTube.resolveArtistIdMap(allItems)
-                    } else {
-                        emptyMap()
-                    }
-
-                    fun com.sakayori.innertube.models.Artist.resolve() =
-                        if (id == null) resolvedIdMap[name]?.let { copy(id = it) } ?: this else this
-
-                    // Resolve artist IDs and fetch durations from more endpoint
-                    val resolvedSections = page.sections.map { section ->
-                        section.copy(items = section.items.map { item ->
-                            when (item) {
-                                is SongItem -> item.copy(artists = item.artists.map { it.resolve() })
-                                is AlbumItem -> item.copy(artists = item.artists?.map { it.resolve() })
-                                is PlaylistItem -> item.copy(author = item.author?.resolve())
-                                is EpisodeItem -> item.copy(author = item.author?.resolve())
-                                is PodcastItem -> item.copy(author = item.author?.resolve())
-                                else -> item
-                            }
-                        })
-                    }
-
-                    // Fetch song durations from the more endpoint if the first section has songs without duration
-                    var sectionsWithDurations = resolvedSections
-                    if (resolvedSections.isNotEmpty()) {
-                        val needDurations = resolvedSections.first().items.any {
-                            it is SongItem && it.duration == null
-                        }
-                        if (needDurations) {
-                            val moreEndpoint = resolvedSections.first().moreEndpoint
-                            if (moreEndpoint != null) {
-                                try {
-                                    val moreResult = withContext(Dispatchers.IO) {
-                                        YouTube.artistItems(moreEndpoint)
-                                    }
-                                    moreResult
-                                        .onSuccess { moreItems ->
-                                            val durationById = moreItems.items.filterIsInstance<SongItem>()
-                                                .associate { it.id to it.duration }
-                                            if (durationById.isNotEmpty()) {
-                                                sectionsWithDurations = listOf(resolvedSections.first().copy(
-                                                    items = resolvedSections.first().items.map { item ->
-                                                        if (item is SongItem && item.duration == null) {
-                                                            item.copy(duration = durationById[item.id] ?: item.duration)
-                                                        } else item
-                                                    }
-                                                )) + resolvedSections.drop(1)
-                                            }
-                                        }
-                                        .onFailure { e -> reportException(e) }
-                                } catch (e: Exception) {
-                                    reportException(e)
-                                }
-                            }
-                        }
-                    }
-
-                    val resolvedPage = page.copy(sections = sectionsWithDurations)
-                    val filteredSections = resolvedPage.sections
+                    // Show the artist page immediately without blocking on extra search/duration calls
+                    val initialFiltered = page.sections
                         .map { section ->
                             section.copy(items = section.items.filterExplicit(hideExplicit).filterVideoSongs(hideVideoSongs).filterYoutubeShorts(hideYoutubeShorts))
                         }
                         .filter { section -> section.items.isNotEmpty() }
+                    artistPage = page.copy(sections = initialFiltered)
+                    // Store API subscription state (anonymous browse returns false; keep local DB subscription authoritative when logged in)
+                    if (YouTube.cookie == null) {
+                        _apiSubscribed.value = page.isSubscribed
+                    }
 
-                    artistPage = resolvedPage.copy(sections = filteredSections)
-                    // Cache page data + persist artist metadata
+                    // Enrich missing artist IDs and durations in the background
                     viewModelScope.launch(Dispatchers.IO) {
+                        val allItems = page.sections.flatMap { it.items }
+                        val resolvedIdMap = if (allItems.isNotEmpty()) {
+                            runCatching { YouTube.resolveArtistIdMap(allItems) }.getOrDefault(emptyMap())
+                        } else {
+                            emptyMap()
+                        }
+
+                        fun com.sakayori.innertube.models.Artist.resolve() =
+                            if (id == null) resolvedIdMap[name]?.let { copy(id = it) } ?: this else this
+
+                        val resolvedSections = page.sections.map { section ->
+                            section.copy(items = section.items.map { item ->
+                                when (item) {
+                                    is SongItem -> item.copy(artists = item.artists.map { it.resolve() })
+                                    is AlbumItem -> item.copy(artists = item.artists?.map { it.resolve() })
+                                    is PlaylistItem -> item.copy(author = item.author?.resolve())
+                                    is EpisodeItem -> item.copy(author = item.author?.resolve())
+                                    is PodcastItem -> item.copy(author = item.author?.resolve())
+                                    else -> item
+                                }
+                            })
+                        }
+
+                        var sectionsWithDurations = resolvedSections
+                        if (resolvedSections.isNotEmpty()) {
+                            val needDurations = resolvedSections.first().items.any {
+                                it is SongItem && it.duration == null
+                            }
+                            if (needDurations) {
+                                val moreEndpoint = resolvedSections.first().moreEndpoint
+                                if (moreEndpoint != null) {
+                                    try {
+                                        YouTube.artistItems(moreEndpoint)
+                                            .onSuccess { moreItems ->
+                                                val durationById = moreItems.items.filterIsInstance<SongItem>()
+                                                    .associate { it.id to it.duration }
+                                                if (durationById.isNotEmpty()) {
+                                                    sectionsWithDurations = listOf(resolvedSections.first().copy(
+                                                        items = resolvedSections.first().items.map { item ->
+                                                            if (item is SongItem && item.duration == null) {
+                                                                item.copy(duration = durationById[item.id] ?: item.duration)
+                                                            } else item
+                                                        }
+                                                    )) + resolvedSections.drop(1)
+                                                }
+                                            }
+                                            .onFailure { e -> reportException(e) }
+                                    } catch (e: Exception) {
+                                        reportException(e)
+                                    }
+                                }
+                            }
+                        }
+
+                        val resolvedPage = page.copy(sections = sectionsWithDurations)
+                        val filteredSections = resolvedPage.sections
+                            .map { section ->
+                                section.copy(items = section.items.filterExplicit(hideExplicit).filterVideoSongs(hideVideoSongs).filterYoutubeShorts(hideYoutubeShorts))
+                            }
+                            .filter { section -> section.items.isNotEmpty() }
+
+                        withContext(Dispatchers.Main) {
+                            artistPage = resolvedPage.copy(sections = filteredSections)
+                        }
+
                         try {
                             val cachedJson = serializeArtistPage(
                                 sections = resolvedPage.sections,
                                 description = resolvedPage.description,
                                 subscriberCountText = resolvedPage.subscriberCountText,
                                 monthlyListenerCount = resolvedPage.monthlyListenerCount,
-                                isSubscribed = resolvedPage.isSubscribed,
+                                isSubscribed = if (YouTube.cookie == null) resolvedPage.isSubscribed else (database.artist(artistId).firstOrNull()?.artist?.bookmarkedAt != null),
                                 artist = resolvedPage.artist,
                             )
                             val existingArtist = database.artist(artistId).firstOrNull()?.artist
@@ -258,8 +278,6 @@ class ArtistViewModel @Inject constructor(
                             reportException(e)
                         }
                     }
-                    // Store API subscription state
-                    _apiSubscribed.value = resolvedPage.isSubscribed
                 }.onFailure {
                     reportException(it)
                 }
@@ -291,7 +309,7 @@ class ArtistViewModel @Inject constructor(
                 // Also set isPodcastChannel if subscribing from podcast context
                 val updatedArtist = artist.copy(
                     bookmarkedAt = newBookmark,
-                    isPodcastChannel = shouldBeSubscribed && isPodcastChannel || artist.isPodcastChannel
+                    isPodcastChannel = if (shouldBeSubscribed && isPodcastChannel) true else artist.isPodcastChannel
                 )
                 Timber.d("[CHANNEL_TOGGLE] Updating existing artist: ${artist.id} -> bookmarkedAt=$newBookmark, isPodcastChannel=${updatedArtist.isPodcastChannel}")
                 database.update(updatedArtist)

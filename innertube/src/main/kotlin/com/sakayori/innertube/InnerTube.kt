@@ -87,36 +87,36 @@ class InnerTube {
             deflate(0.8F)
         }
 
-        // Enhanced network configuration for better performance
+        // Fast, high-concurrency network configuration so background sync never blocks UI/artist/playback
         engine {
             config {
+                dispatcher(
+                    okhttp3.Dispatcher().apply {
+                        maxRequests = 64
+                        maxRequestsPerHost = 24
+                    }
+                )
+
                 // Connection pool settings for better connection reuse
                 connectionPool(
                     okhttp3.ConnectionPool(
-                        10, // maxIdleConnections
+                        16, // maxIdleConnections
                         5, // keepAliveDuration
                         java.util.concurrent.TimeUnit.MINUTES
                     )
                 )
-                
-                // Timeout configurations
-                connectTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
-                readTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
-                writeTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
-                
-                // Enable HTTP/2 for better performance
+
+                // Fail-fast timeout configurations (avoid 60s-180s hangs)
+                connectTimeout(8, java.util.concurrent.TimeUnit.SECONDS)
+                readTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
+                writeTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
+                callTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+
+                // Enable HTTP/2 with HTTP/1.1 fallback
                 protocols(listOf(okhttp3.Protocol.HTTP_2, okhttp3.Protocol.HTTP_1_1))
-                
+
                 // Retry on connection failure
                 retryOnConnectionFailure(true)
-                
-                // Cache configuration for better performance
-                cache(
-                    okhttp3.Cache(
-                        directory = java.io.File(System.getProperty("java.io.tmpdir"), "http_cache"),
-                        maxSize = 50L * 1024L * 1024L // 50 MB
-                    )
-                )
                 
                 // Apply proxy configuration
                 this@InnerTube.proxy?.let { proxyConfig ->
@@ -136,9 +136,9 @@ class InnerTube {
 
         // Request timeout configuration
         install(HttpTimeout) {
-            requestTimeoutMillis = 60000
-            connectTimeoutMillis = 30000
-            socketTimeoutMillis = 60000
+            requestTimeoutMillis = 20000
+            connectTimeoutMillis = 8000
+            socketTimeoutMillis = 15000
         }
 
         defaultRequest {
@@ -146,7 +146,6 @@ class InnerTube {
             // Add common headers for better compatibility
             header("Accept", "application/json")
             header("Accept-Language", "en-US,en;q=0.9")
-            header("Cache-Control", "no-cache")
         }
     }
 
@@ -186,8 +185,8 @@ class InnerTube {
      * Cancellation is respected since [delay] will throw if the coroutine is cancelled.
      */
     private suspend fun <T> withRetry(
-        maxAttempts: Int = 3,
-        initialDelay: Long = 500L,
+        maxAttempts: Int = 2,
+        initialDelay: Long = 250L,
         factor: Double = 2.0,
         block: suspend () -> T,
     ): T {
@@ -291,15 +290,17 @@ class InnerTube {
         params: String? = null,
         continuation: String? = null,
         setLogin: Boolean = false,
+        setLoginOverride: Boolean? = null,
     ) = withRetry {
+        val effectiveLogin = setLoginOverride ?: (setLogin || useLoginForBrowse)
         httpClient.post("browse") {
-            ytClient(client, setLogin = setLogin || useLoginForBrowse)
+            ytClient(client, setLogin = effectiveLogin)
             setBody(
                 BrowseBody(
                     context = client.toContext(
                         locale,
                         visitorData,
-                        if (setLogin || useLoginForBrowse) dataSyncId else null
+                        if (effectiveLogin) dataSyncId else null
                     ),
                     browseId = browseId,
                     params = params,
@@ -393,7 +394,7 @@ class InnerTube {
             setBody(
                 GetTranscriptBody(
                     context = client.toContext(locale, null, null),
-                    params = Base64.encode(
+                    params = Base64.Default.encode(
                         "\n${11.toChar()}$videoId".encodeToByteArray()
                     )
                 )

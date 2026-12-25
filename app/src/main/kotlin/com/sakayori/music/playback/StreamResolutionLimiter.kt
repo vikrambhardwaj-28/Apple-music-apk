@@ -23,7 +23,7 @@ internal val foregroundStreamPriority = MutableStateFlow(StreamRequestPriority.F
 internal val backgroundStreamPriority = MutableStateFlow(StreamRequestPriority.BACKGROUND).asStateFlow()
 
 /** Reserve one resolution slot for playback. A queued preload can become foreground mid-wait. */
-internal class StreamResolutionLimiter(maxConcurrent: Int = 4, maxBackground: Int = 3) {
+internal class StreamResolutionLimiter(maxConcurrent: Int = 8, maxBackground: Int = 4) {
     private val all = Semaphore(maxConcurrent)
     private val background = Semaphore(maxBackground)
 

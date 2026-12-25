@@ -101,13 +101,13 @@ fun AppNavigationRail(
 
     NavigationRail(
         modifier = modifier.liquidGlass(
-            shape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp),
+            shape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp),
             tintColor = containerColor,
-            tintAlpha = 0.84f,
+            tintAlpha = 0.86f,
             accentColor = MaterialTheme.colorScheme.primary,
-            accentGlowAlpha = 0.14f,
-            borderWidth = 0.8.dp,
-            highlightAlpha = 0.24f,
+            accentGlowAlpha = 0.04f,
+            borderWidth = 0.6.dp,
+            highlightAlpha = 0.16f,
         ),
         containerColor = Color.Transparent
     ) {
@@ -183,7 +183,8 @@ fun AppNavigationBar(
     bottomInset: Dp = 0.dp,
     onSearchLongClick: (() -> Unit)? = null
 ) {
-    val activeColor = MaterialTheme.colorScheme.primary
+    val appleRed = Color(0xFFFA2D48)
+    val inactiveGrey = Color(0xFF8E8E93)
     val haptics = LocalHapticFeedback.current
     val viewConfiguration = LocalViewConfiguration.current
     val windowInfo = LocalWindowInfo.current
@@ -193,53 +194,43 @@ fun AppNavigationBar(
         remember(windowInfo.containerSize.width, configuration.orientation) {
             (windowInfo.containerSize.width / density.density) >= 600f && configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         }
-    val inactiveGrey = Color(0xFF9BA3B8)
-    val barHeight = if (slimNav) 58.dp else 66.dp
-    val barShape = RoundedCornerShape(30.dp)
+    val barHeight = if (slimNav) 56.dp else 64.dp
+    val barShape = RoundedCornerShape(32.dp)
     val hazeState = LocalLiquidHazeState.current
-    val glassTint = if (pureBlack) Color(0xFF06070B) else LiquidGlassTokens.ObsidianSurface
+    val glassTint = if (pureBlack) Color(0xFF0A0A0C) else LiquidGlassTokens.ObsidianSurface
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .padding(
-                start = 12.dp,
-                end = 12.dp,
-                bottom = bottomInset + 8.dp,
+                start = 14.dp,
+                end = 14.dp,
+                bottom = bottomInset + 10.dp,
             ),
         contentAlignment = Alignment.Center,
     ) {
         Box(
             modifier = Modifier
-                .then(if (isTabletLandscape) Modifier.width(520.dp) else Modifier.fillMaxWidth())
+                .then(if (isTabletLandscape) Modifier.width(500.dp) else Modifier.fillMaxWidth())
                 .clip(barShape)
                 .then(
                     if (hazeState != null) {
                         Modifier.hazeEffect(state = hazeState) {
                             blurEnabled = true
-                            blurRadius = 26.dp
+                            blurRadius = 28.dp
                             backgroundColor = glassTint
                             tints = listOf(HazeTint(glassTint.copy(alpha = 0.78f)))
-                            noiseFactor = 0.03f
+                            noiseFactor = 0.02f
                         }
                     } else {
-                        Modifier.background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    glassTint.copy(alpha = 0.94f),
-                                    LiquidGlassTokens.ObsidianVoid.copy(alpha = 0.96f),
-                                ),
-                            ),
-                            barShape,
-                        )
+                        Modifier.background(glassTint.copy(alpha = 0.88f), barShape)
                     },
                 )
                 .border(
-                    width = 0.85.dp,
-                    brush = Brush.linearGradient(
+                    width = 0.7.dp,
+                    brush = Brush.verticalGradient(
                         colors = listOf(
-                            Color.White.copy(alpha = 0.24f),
-                            activeColor.copy(alpha = 0.16f),
+                            Color.White.copy(alpha = 0.22f),
                             Color.White.copy(alpha = 0.06f),
                         ),
                     ),
@@ -251,7 +242,7 @@ fun AppNavigationBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(barHeight)
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                    .padding(horizontal = 6.dp, vertical = 5.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -302,22 +293,22 @@ fun AppNavigationBar(
                     )
 
                     val itemTint by animateColorAsState(
-                        targetValue = if (isSelected) activeColor else inactiveGrey,
-                        animationSpec = tween(durationMillis = 180),
+                        targetValue = if (isSelected) appleRed else inactiveGrey,
+                        animationSpec = tween(durationMillis = 160),
                         label = "navItemTint",
                     )
 
                     val pillBg by animateColorAsState(
-                        targetValue = if (isSelected) activeColor.copy(alpha = 0.16f) else Color.Transparent,
-                        animationSpec = tween(durationMillis = 200),
+                        targetValue = if (isSelected) Color.White.copy(alpha = 0.12f) else Color.Transparent,
+                        animationSpec = tween(durationMillis = 180),
                         label = "navPillBg",
                     )
 
                     val itemModifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(pillBg, RoundedCornerShape(22.dp))
+                        .clip(RoundedCornerShape(26.dp))
+                        .background(pillBg, RoundedCornerShape(26.dp))
                         .clickable(
                             interactionSource = interactionSource,
                             indication = null,
@@ -342,10 +333,10 @@ fun AppNavigationBar(
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = stringResource(screen.titleId),
-                            color = if (isSelected) Color.White else itemTint,
+                            color = itemTint,
                             fontSize = 10.sp,
                             lineHeight = 12.sp,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )

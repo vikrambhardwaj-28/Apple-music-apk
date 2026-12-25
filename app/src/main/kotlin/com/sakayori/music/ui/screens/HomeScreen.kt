@@ -181,6 +181,25 @@ import kotlinx.coroutines.withContext
 import kotlin.math.min
 import kotlin.random.Random
 
+internal fun isPersonalLibraryHomeSection(title: String?): Boolean {
+    val normalized = title?.trim()?.lowercase() ?: return false
+    if (normalized == "library" || normalized == "history") return true
+    return listOf(
+        "from your library",
+        "your library",
+        "your playlists",
+        "liked music",
+        "liked songs",
+        "your likes",
+        "saved albums",
+        "your episodes",
+        "episodes for later",
+        "your shows",
+        "listen again",
+        "recently played",
+    ).any { normalized.contains(it) }
+}
+
 sealed class HomeSection(
     val id: String,
     val baseWeight: Int,
@@ -1058,7 +1077,7 @@ fun HomeScreen(
             if (!chipActive && communityPlaylists?.isNotEmpty() == true) list.add(HomeSection.FromTheCommunity)
             if (!chipActive && dailyDiscover?.isNotEmpty() == true) list.add(HomeSection.DailyDiscover)
             if (!chipActive && keepListening?.isNotEmpty() == true) list.add(HomeSection.KeepListening)
-            if (!chipActive && accountPlaylists?.isNotEmpty() == true) list.add(HomeSection.AccountPlaylists)
+            // User/YouTube Music playlists live inside Library -> Playlists, not on Home
             if (!chipActive && forgottenFavorites?.isNotEmpty() == true) list.add(HomeSection.ForgottenFavorites)
 
             if (!chipActive) {
@@ -1067,8 +1086,11 @@ fun HomeScreen(
                 }
             }
 
-            homePage?.sections?.indices?.forEach { i ->
-                list.add(HomeSection.HomePageSection(i))
+            homePage?.sections?.forEachIndexed { i, section ->
+                // Keep synced YouTube Music library shelves inside Library, never on Home
+                if (!isPersonalLibraryHomeSection(section.title)) {
+                    list.add(HomeSection.HomePageSection(i))
+                }
             }
 
             if (explorePage?.moodAndGenres != null) list.add(HomeSection.MoodAndGenres)
@@ -1276,38 +1298,7 @@ fun HomeScreen(
                 state = lazylistState,
                 contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
             ) {
-                item {
-                    ChipsRow(
-                        chips = homePage?.chips?.map { it to it.title } ?: emptyList(),
-                        currentValue = selectedChip,
-                        onValueUpdate = {
-                            viewModel.toggleChip(it)
-                        },
-                    )
-                }
-
-                if (isLoading && homePage?.chips.isNullOrEmpty()) {
-                    item(key = "chips_shimmer") {
-                        ShimmerHost(showGradient = false) {
-                            LazyRow(
-                                contentPadding =
-                                    WindowInsets.systemBars
-                                        .only(WindowInsetsSides.Horizontal)
-                                        .asPaddingValues(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                            ) {
-                                items(5) {
-                                    TextPlaceholder(
-                                        height = 30.dp,
-                                        shape = RoundedCornerShape(16.dp),
-                                        modifier = Modifier.width(72.dp),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
+                // Mood filter chips row (Podcast, Romance, Workout, Feel Good, Party, Relax) removed for clean Apple Music Home layout
 
                 // Show podcast sections FIRST when podcast chip is selected (fixed at top)
                 if (selectedChip?.title?.contains("Podcast", ignoreCase = true) == true) {
@@ -1401,8 +1392,10 @@ fun HomeScreen(
                     // Skip sections that duplicate official API sections (Your Shows, Episodes for Later)
                     homeSections.filterIsInstance<HomeSection.HomePageSection>().forEach { section ->
                         val sectionData = homePage?.sections?.getOrNull(section.index)
-                        // Skip if this section duplicates an official API section
-                        if (sectionData?.title?.lowercase()?.let { title -> PODCAST_SKIP_TITLES.any { title.contains(it) } } == true) {
+                        // Skip if this section duplicates an official API section or belongs in Library
+                        if (isPersonalLibraryHomeSection(sectionData?.title) ||
+                            sectionData?.title?.lowercase()?.let { title -> PODCAST_SKIP_TITLES.any { title.contains(it) } } == true
+                        ) {
                             return@forEach
                         }
                         sectionData?.let {
@@ -1543,6 +1536,8 @@ fun HomeScreen(
                         autoRadioQueue = autoRadioQueue,
                         isListenTogetherGuest = isListenTogetherGuest,
                         onNavigate = { route -> navController.navigate(route) },
+                        keepListening = keepListening,
+                        similarRecommendations = similarRecommendations,
                     )
                 }
 
@@ -2381,6 +2376,9 @@ fun HomeScreen(
                                 return@forEach
                             }
                             val sectionData = homePage?.sections?.getOrNull(section.index)
+                            if (isPersonalLibraryHomeSection(sectionData?.title)) {
+                                return@forEach
+                            }
                             sectionData?.let {
                                 // Check if section contains songs for Play All functionality
                                 val sectionSongs = sectionData.items.filterIsInstance<SongItem>()

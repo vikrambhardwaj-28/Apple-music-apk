@@ -104,7 +104,7 @@ fun SplashScreen(onSplashFinished: () -> Unit) {
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF202023))
+            .background(Color(0xFF161618))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,

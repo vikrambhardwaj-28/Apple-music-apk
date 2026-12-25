@@ -12,7 +12,9 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sakayori.innertube.YouTube
+import com.sakayori.innertube.models.AlbumItem
 import com.sakayori.innertube.models.ArtistItem
+import com.sakayori.innertube.models.PlaylistItem
 import com.sakayori.innertube.utils.completed
 import com.sakayori.music.constants.AlbumFilter
 import com.sakayori.music.constants.AlbumFilterKey
@@ -40,6 +42,7 @@ import com.sakayori.music.constants.SongSortType
 import com.sakayori.music.constants.SongSortTypeKey
 import com.sakayori.music.constants.TopSize
 import com.sakayori.music.db.MusicDatabase
+import com.sakayori.music.db.entities.PlaylistEntity
 import com.sakayori.music.extensions.filterExplicit
 import com.sakayori.music.extensions.filterExplicitAlbums
 import com.sakayori.music.extensions.filterVideoSongs
@@ -67,6 +70,8 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Duration
 import java.time.LocalDateTime
 import javax.inject.Inject
@@ -345,6 +350,11 @@ constructor(
     private val _isRefreshing = MutableStateFlow(false)
     val isRefreshing = _isRefreshing.asStateFlow()
 
+    val remoteLibraryPlaylists = MutableStateFlow<List<PlaylistItem>>(emptyList())
+    val remoteLibraryAlbums = MutableStateFlow<List<AlbumItem>>(emptyList())
+
+    private val db = database
+
     private val _searchQuery = MutableStateFlow("")
     val searchQuery = _searchQuery.asStateFlow()
     val debouncedSearchQuery = _searchQuery
@@ -355,17 +365,110 @@ constructor(
         _searchQuery.value = query
     }
 
+    private suspend fun fetchRemoteLibraryItems() {
+        if (YouTube.cookie == null) {
+            remoteLibraryPlaylists.value = emptyList()
+            remoteLibraryAlbums.value = emptyList()
+            return
+        }
+        val fetchedPlaylists = mutableListOf<PlaylistItem>()
+        val fetchedAlbums = mutableListOf<AlbumItem>()
+        coroutineScope {
+            launch {
+                withTimeoutOrNull(10_000L) {
+                    runCatching {
+                        val full = YouTube.library("FEmusic_liked_playlists").completed()
+                        val page = if (full.isSuccess) full.getOrThrow() else YouTube.library("FEmusic_liked_playlists").getOrThrow()
+                        page.items.filterIsInstance<PlaylistItem>()
+                            .filterNot { it.id == "LM" || it.id == "SE" }
+                    }.onSuccess { list ->
+                        synchronized(fetchedPlaylists) { fetchedPlaylists.addAll(list) }
+                    }.onFailure { reportException(it) }
+                }
+            }
+            launch {
+                withTimeoutOrNull(10_000L) {
+                    runCatching {
+                        YouTube.home().getOrThrow().sections.filter { section ->
+                            val t = section.title.trim().lowercase()
+                            t == "library" || listOf(
+                                "from your library",
+                                "your library",
+                                "your playlists",
+                                "saved albums",
+                            ).any { t.contains(it) }
+                        }.flatMap { it.items }
+                    }.onSuccess { items ->
+                        synchronized(fetchedPlaylists) {
+                            fetchedPlaylists.addAll(
+                                items.filterIsInstance<PlaylistItem>().filterNot { it.id == "LM" || it.id == "SE" }
+                            )
+                        }
+                        synchronized(fetchedAlbums) {
+                            fetchedAlbums.addAll(items.filterIsInstance<AlbumItem>())
+                        }
+                    }.onFailure { reportException(it) }
+                }
+            }
+        }
+
+        val uniquePlaylists = fetchedPlaylists.distinctBy { it.id.removePrefix("VL") }
+        val uniqueAlbums = fetchedAlbums.distinctBy { it.id }
+        remoteLibraryPlaylists.value = uniquePlaylists
+        remoteLibraryAlbums.value = uniqueAlbums
+
+        if (uniquePlaylists.isNotEmpty()) {
+            runCatching {
+                val existingById = db.playlistEntitiesByNameAsc()
+                    .mapNotNull { entity -> entity.browseId?.removePrefix("VL")?.let { it to entity } }
+                    .toMap()
+                uniquePlaylists.forEach { playlist ->
+                    val normalizedId = playlist.id.removePrefix("VL")
+                    val existing = existingById[normalizedId]
+                    if (existing == null) {
+                        db.insert(
+                            PlaylistEntity(
+                                name = playlist.title,
+                                browseId = playlist.id,
+                                thumbnailUrl = playlist.thumbnail,
+                                isEditable = playlist.isEditable,
+                                bookmarkedAt = LocalDateTime.now(),
+                                remoteSongCount = playlist.songCountText?.let { Regex("""\d+""").find(it)?.value?.toIntOrNull() },
+                                playEndpointParams = playlist.playEndpoint?.params,
+                                shuffleEndpointParams = playlist.shuffleEndpoint?.params,
+                                radioEndpointParams = playlist.radioEndpoint?.params,
+                            ),
+                        )
+                    } else {
+                        db.update(existing, playlist)
+                    }
+                }
+            }.onFailure { reportException(it) }
+        }
+    }
+
     val syncAllLibrary = {
-         viewModelScope.launch(Dispatchers.IO) {
-             syncUtils.tryAutoSync()
-         }
+        viewModelScope.launch(Dispatchers.IO) {
+            fetchRemoteLibraryItems()
+            syncUtils.syncLikedSongs()
+            syncUtils.performQuickLibraryRefresh()
+        }
     }
 
     fun refresh() {
+        if (_isRefreshing.value) return
+        _isRefreshing.value = true
         viewModelScope.launch(Dispatchers.IO) {
-            _isRefreshing.value = true
-            syncUtils.performFullSyncSuspend()
-            _isRefreshing.value = false
+            try {
+                withTimeoutOrNull(15_000L) {
+                    coroutineScope {
+                        launch { fetchRemoteLibraryItems() }
+                        launch { syncUtils.performQuickLibraryRefresh() }
+                    }
+                }
+            } finally {
+                _isRefreshing.value = false
+            }
         }
     }
 
@@ -407,6 +510,9 @@ constructor(
         }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
     init {
+        viewModelScope.launch(Dispatchers.IO) {
+            fetchRemoteLibraryItems()
+        }
         viewModelScope.launch(Dispatchers.IO) {
             albums.collect { albums ->
                 albums

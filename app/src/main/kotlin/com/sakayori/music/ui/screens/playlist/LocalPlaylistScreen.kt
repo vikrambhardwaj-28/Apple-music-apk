@@ -1304,7 +1304,7 @@ fun LocalPlaylistHeader(
                 Text(
                     text = onlineAuthor.name,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = Color.White.copy(alpha = 0.72f),
                 )
             }
         }
@@ -1349,12 +1349,12 @@ fun LocalPlaylistHeader(
                 contentDescription = stringResource(R.string.play),
                 size = 72.dp,
                 iconSize = 32.dp,
-                tintColor = MaterialTheme.colorScheme.primary,
-                tintAlpha = 0.34f,
+                tintColor = Color.White,
+                tintAlpha = 0.20f,
                 accentColor = Color.White,
-                accentGlowAlpha = 0.24f,
-                borderWidth = 1.15.dp,
-                highlightAlpha = 0.44f,
+                accentGlowAlpha = 0.14f,
+                borderWidth = 1.0.dp,
+                highlightAlpha = 0.38f,
                 onClick = {
                     playerConnection.playQueue(
                         ListQueue(

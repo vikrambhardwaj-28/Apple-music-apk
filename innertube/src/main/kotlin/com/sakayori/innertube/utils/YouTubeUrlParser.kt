@@ -150,7 +150,8 @@ object YouTubeUrlParser {
      * @return Playlist ID if found, null otherwise
      */
     fun extractPlaylistId(url: String): String? {
-        return when (val parsed = parse(url)) {
+        val parsed = parse(url)
+        return when (parsed) {
             is ParsedUrl.Playlist -> parsed.id
             is ParsedUrl.Album -> parsed.id
             else -> null

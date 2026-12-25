@@ -139,7 +139,7 @@ fun AppleRadioScreen(
         contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF202023)),
+            .background(Color(0xFF161618)),
     ) {
         item { Spacer(modifier = Modifier.height(10.dp)) }
 

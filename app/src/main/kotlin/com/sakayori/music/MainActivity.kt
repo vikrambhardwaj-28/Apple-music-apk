@@ -32,6 +32,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -193,6 +194,7 @@ import com.sakayori.music.playback.MusicService
 import com.sakayori.music.playback.MusicService.MusicBinder
 import com.sakayori.music.playback.PlayerConnection
 import com.sakayori.music.playback.queues.YouTubeQueue
+import com.sakayori.music.ui.component.AccountSettingsDialog
 import com.sakayori.music.ui.component.SiriVoiceSearchOverlay
 import com.sakayori.music.ui.component.AppNavigationBar
 import com.sakayori.music.ui.component.AppNavigationRail
@@ -826,7 +828,7 @@ class MainActivity : ComponentActivity() {
                         bottomSheetPageState.isVisible ||
                         ModalBackdropBlurRegistry.activeDialogCount > 0
 
-                Box(modifier = Modifier.fillMaxSize().background(if (pureBlack) Color.Black else Color(0xFF202023))) {
+                Box(modifier = Modifier.fillMaxSize().background(if (pureBlack) Color.Black else Color(0xFF161618))) {
                     Box(
                         modifier = Modifier.fillMaxSize(),
                     ) {
@@ -850,7 +852,7 @@ class MainActivity : ComponentActivity() {
                         } else {
                             Box(
                                 modifier = Modifier.fillMaxSize().background(
-                                    if (pureBlack) Color.Black else Color(0xFF202023)
+                                    if (pureBlack) Color.Black else Color(0xFF161618)
                                 )
                             )
                         }
@@ -1191,6 +1193,7 @@ class MainActivity : ComponentActivity() {
                     }
 
                 var showSiriOverlay by remember { mutableStateOf(false) }
+                var showAccountDialog by remember { mutableStateOf(false) }
 
                 val pauseListenHistory by rememberPreference(PauseListenHistoryKey, defaultValue = false)
                 val eventCount by database.eventCount().collectAsStateWithLifecycle(initialValue = 0)
@@ -1241,7 +1244,7 @@ class MainActivity : ComponentActivity() {
                                     appBackgroundGradient == AppBackgroundGradient.DYNAMIC_BLACK_LIQUID && !pureBlack -> Color.Black
                                     appBackgroundGradient != AppBackgroundGradient.DEFAULT && !pureBlack -> appBackgroundGradient.colors.first()
                                     pureBlack -> Color.Black
-                                    else -> Color(0xFF202023)
+                                    else -> Color(0xFF161618)
                                 }
                                 Box(
                                     contentAlignment = Alignment.Center,
@@ -1320,17 +1323,47 @@ class MainActivity : ComponentActivity() {
                                                     }
                                                 }
                                             }
-                                            IconButton(onClick = { showSiriOverlay = true }) {
-                                                if (accountImageUrl != null) {
-                                                    AsyncImage(
-                                                        model = accountImageUrl,
-                                                        contentDescription = stringResource(R.string.search),
-                                                        modifier =
-                                                            Modifier
-                                                                .size(34.dp)
-                                                                .clip(CircleShape),
-                                                    )
-                                                } else {
+                                            if (currentRoute == Screens.Library.route) {
+                                                IconButton(
+                                                    onClick = {
+                                                        if (accountImageUrl != null) {
+                                                            showAccountDialog = true
+                                                        } else {
+                                                            navController.navigate("login")
+                                                        }
+                                                    },
+                                                ) {
+                                                    if (accountImageUrl != null) {
+                                                        AsyncImage(
+                                                            model = accountImageUrl,
+                                                            contentDescription = stringResource(R.string.account),
+                                                            modifier =
+                                                                Modifier
+                                                                    .size(32.dp)
+                                                                    .clip(CircleShape)
+                                                                    .border(1.5.dp, appleRed.copy(alpha = 0.85f), CircleShape),
+                                                        )
+                                                    } else {
+                                                        Box(
+                                                            contentAlignment = Alignment.Center,
+                                                            modifier =
+                                                                Modifier
+                                                                    .size(32.dp)
+                                                                    .clip(CircleShape)
+                                                                    .background(Color(0xFF2C2C2E))
+                                                                    .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape),
+                                                        ) {
+                                                            Icon(
+                                                                painter = painterResource(R.drawable.person),
+                                                                contentDescription = stringResource(R.string.account),
+                                                                tint = appleRed,
+                                                                modifier = Modifier.size(19.dp),
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            } else {
+                                                IconButton(onClick = { showSiriOverlay = true }) {
                                                     androidx.compose.foundation.Image(
                                                         painter = painterResource(R.drawable.apple_music_logo),
                                                         contentDescription = stringResource(R.string.search),
@@ -1385,12 +1418,28 @@ class MainActivity : ComponentActivity() {
                                                 topAppBarScrollBehavior.state.resetHeightOffset()
                                             }
                                         } else {
-                                            navController.navigate(screen.route) {
-                                                popUpTo(navController.graph.startDestinationId) {
-                                                    saveState = true
+                                            val currentRouteNow = navController.currentBackStackEntry?.destination?.route
+                                            val inSearchResults = currentRouteNow?.startsWith("search/") == true
+                                            if (inSearchResults && screen == Screens.Home) {
+                                                val popped = navController.popBackStack(Screens.Home.route, inclusive = false)
+                                                if (!popped) {
+                                                    navController.navigate(Screens.Home.route) {
+                                                        popUpTo(navController.graph.startDestinationId) {
+                                                            inclusive = true
+                                                        }
+                                                        launchSingleTop = true
+                                                    }
                                                 }
-                                                launchSingleTop = true
-                                                restoreState = true
+                                            } else if (screen == Screens.Search && navController.popBackStack(Screens.Search.route, inclusive = false)) {
+                                                // Returned directly to the existing Search screen (e.g. from Library opened via Search profile icon)
+                                            } else {
+                                                navController.navigate(screen.route) {
+                                                    popUpTo(navController.graph.startDestinationId) {
+                                                        saveState = !inSearchResults
+                                                    }
+                                                    launchSingleTop = true
+                                                    restoreState = !inSearchResults
+                                                }
                                             }
                                         }
                                     }
@@ -1653,6 +1702,12 @@ class MainActivity : ComponentActivity() {
                         modifier = Modifier.align(Alignment.BottomCenter),
                     )
 
+                    if (showAccountDialog) {
+                        AccountSettingsDialog(
+                            onDismiss = { showAccountDialog = false },
+                            latestVersionName = latestVersionName,
+                        )
+                    }
                     if (showSiriOverlay) {
                         SiriVoiceSearchOverlay(
                             onDismiss = { showSiriOverlay = false },

@@ -51,6 +51,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -502,9 +503,10 @@ class HomeViewModel @Inject constructor(
                 }.onFailure { reportException(it) }
             }
 
-            if (YouTube.cookie != null) {
-                launch(Dispatchers.IO) { loadAccountPlaylists() }
-            }
+        }
+
+        if (YouTube.cookie != null) {
+            viewModelScope.launch(Dispatchers.IO) { loadAccountPlaylists() }
         }
 
         allLocalItems.value = (quickPicks.value.orEmpty() + forgottenFavorites.value.orEmpty() + keepListening.value.orEmpty())
@@ -676,11 +678,50 @@ class HomeViewModel @Inject constructor(
 
     private suspend fun loadAccountPlaylists() {
         val hideYoutubeShorts = context.dataStore.get(HideYoutubeShortsKey, false)
-        YouTube.library("FEmusic_liked_playlists").completed().onSuccess {
-            accountPlaylists.value = it.items.filterIsInstance<PlaylistItem>()
+        val pageResult = withTimeoutOrNull(12_000L) {
+            val full = YouTube.library("FEmusic_liked_playlists").completed()
+            if (full.isSuccess) full else YouTube.library("FEmusic_liked_playlists")
+        } ?: Result.failure(Exception("Timed out loading account playlists"))
+        pageResult.onSuccess { page ->
+            val fetched = page.items.filterIsInstance<PlaylistItem>()
                 .filterOutNulls()
                 .filterNot { it.id == "SE" }
                 .filterYoutubeShorts(hideYoutubeShorts)
+            accountPlaylists.value = fetched
+
+            // Also persist fetched YouTube Music playlists into Room DB immediately so Library -> Playlists displays them too
+            val playlistsToSync = fetched.filterNot { it.id == "LM" || it.id == "SE" }
+            if (playlistsToSync.isNotEmpty()) {
+                runCatching {
+                    val existingById = database.playlistEntitiesByNameAsc()
+                        .mapNotNull { entity -> entity.browseId?.removePrefix("VL")?.let { it to entity } }
+                        .toMap()
+                    playlistsToSync.forEach { playlist ->
+                        val normalizedId = playlist.id.removePrefix("VL")
+                        val existing = existingById[normalizedId]
+                        if (existing == null) {
+                            database.insert(
+                                com.sakayori.music.db.entities.PlaylistEntity(
+                                    name = playlist.title,
+                                    browseId = playlist.id,
+                                    thumbnailUrl = playlist.thumbnail,
+                                    isEditable = playlist.isEditable,
+                                    bookmarkedAt = LocalDateTime.now(),
+                                    remoteSongCount = playlist.songCountText?.let { Regex("""\d+""").find(it)?.value?.toIntOrNull() },
+                                    playEndpointParams = playlist.playEndpoint?.params,
+                                    shuffleEndpointParams = playlist.shuffleEndpoint?.params,
+                                    radioEndpointParams = playlist.radioEndpoint?.params,
+                                ),
+                            )
+                        } else {
+                            database.update(existing, playlist)
+                        }
+                    }
+                    syncUtils.syncSavedPlaylists()
+                }.onFailure {
+                    reportException(it)
+                }
+            }
         }.onFailure {
             reportException(it)
         }
@@ -697,8 +738,7 @@ class HomeViewModel @Inject constructor(
     fun refresh() {
         if (isRefreshing.value) return
         isRefreshing.value = true
-        viewModelScope.launch(Dispatchers.IO) {
-            // If a chip is selected, reload the chip's content instead of the default home
+        val refreshJob = viewModelScope.launch(Dispatchers.IO) {
             val currentChip = selectedChip.value
             if (currentChip != null) {
                 val hideExplicit = context.dataStore.get(HideExplicitKey, false)
@@ -716,11 +756,20 @@ class HomeViewModel @Inject constructor(
             } else {
                 load()
             }
-            isRefreshing.value = false
         }
-        // Run sync when user manually refreshes
+        // Hard-cap spinner lifetime so pull-to-refresh never keeps spinning after page reloads
+        viewModelScope.launch(Dispatchers.Main) {
+            try {
+                withTimeoutOrNull(4_000L) {
+                    refreshJob.join()
+                }
+            } finally {
+                isRefreshing.value = false
+            }
+        }
+        // Fast parallel sync of Library content in background on manual refresh
         viewModelScope.launch(Dispatchers.IO) {
-            syncUtils.tryAutoSync()
+            syncUtils.performQuickLibraryRefresh()
         }
     }
 

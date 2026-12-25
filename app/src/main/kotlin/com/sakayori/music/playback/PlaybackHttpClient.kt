@@ -31,7 +31,7 @@ class PlaybackHttpClient @Inject constructor() {
             return OkHttpClient.Builder()
                 .dispatcher(Dispatcher().apply {
                     maxRequests = 64
-                    maxRequestsPerHost = 16
+                    maxRequestsPerHost = 24
                 })
                 .connectionPool(ConnectionPool(16, 5, TimeUnit.MINUTES))
                 .connectTimeout(8, TimeUnit.SECONDS)

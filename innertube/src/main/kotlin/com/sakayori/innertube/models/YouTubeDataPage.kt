@@ -103,7 +103,7 @@ data class YouTubeDataPage(
                                 @Serializable
                                 data class VideoViewCountRenderer(
                                     @SerialName("viewCount")
-                                    val viewCount: ViewCount? = null,
+                                    val viewCount: VideoViewCountRenderer.ViewCount? = null,
                                 ) {
                                     @Serializable
                                     data class ViewCount(

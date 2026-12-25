@@ -16,6 +16,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -52,6 +53,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -69,6 +71,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -156,6 +159,7 @@ fun SearchScreen(
     var query by rememberSaveable(stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue())
     }
+    var isSearchActive by rememberSaveable { mutableStateOf(false) }
     val pauseSearchHistory by rememberPreference(PauseSearchHistoryKey, defaultValue = false)
 
     fun handleSearch(searchQuery: String) {
@@ -230,139 +234,143 @@ fun SearchScreen(
 
     Scaffold(
         topBar = {
-            Box(
-                contentAlignment = Alignment.Center,
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .background(Color(0xFF161618))
                     .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
             ) {
                 Row(
                     modifier = Modifier
-                        .then(
-                            if (isTabletLandscape) {
-                                Modifier.width(500.dp)
-                            } else {
-                                Modifier.fillMaxWidth()
-                            },
-                        )
-                        .height(50.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0xFF1F1F1F))
-                        .padding(horizontal = 10.dp),
+                        .fillMaxWidth()
+                        .padding(bottom = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        painter = painterResource(R.drawable.search),
-                        contentDescription = null,
-                        tint = Color(0xFF9D9D9D),
-                        modifier = Modifier.size(26.dp),
+                    Text(
+                        text = "Search",
+                        color = Color.White,
+                        fontSize = 34.sp,
+                        fontWeight = FontWeight.Bold,
                     )
-                    Spacer(Modifier.width(8.dp))
-                    BasicTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        modifier =
-                            Modifier
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFF232325))
+                            .clickable { navController.navigate("library") },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.person),
+                            contentDescription = "Account",
+                            tint = Color(0xFFFA243C),
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(44.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xFF242426))
+                            .padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.search),
+                            contentDescription = null,
+                            tint = Color(0xFF8E8E93),
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        BasicTextField(
+                            value = query,
+                            onValueChange = {
+                                query = it
+                                if (!isSearchActive) isSearchActive = true
+                            },
+                            modifier = Modifier
                                 .weight(1f)
-                                .focusRequester(focusRequester),
-                        textStyle =
-                            TextStyle(
+                                .focusRequester(focusRequester)
+                                .onFocusChanged { state ->
+                                    if (state.isFocused) {
+                                        isSearchActive = true
+                                    }
+                                },
+                            textStyle = TextStyle(
                                 color = Color.White,
-                                fontSize = 18.sp,
+                                fontSize = 17.sp,
                             ),
-                        cursorBrush = SolidColor(Color(0xFFFC3C44)),
-                        singleLine = true,
-                        decorationBox = { innerTextField ->
-                            if (query.text.isEmpty()) {
-                                Text(
-                                    text =
-                                        when (searchSource) {
-                                            SearchSource.LOCAL -> stringResource(R.string.search_library)
-                                            SearchSource.ONLINE -> "Artists, Songs, Lyrics and More"
-                                        },
-                                    style =
-                                        TextStyle(
-                                            color = Color.Gray,
+                            cursorBrush = SolidColor(Color(0xFFFA243C)),
+                            singleLine = true,
+                            decorationBox = { innerTextField ->
+                                if (query.text.isEmpty()) {
+                                    Text(
+                                        text = "Artists, Songs, Lyrics and More",
+                                        style = TextStyle(
+                                            color = Color(0xFF8E8E93),
                                             fontSize = 17.sp,
                                             fontWeight = FontWeight.Normal,
                                         ),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            innerTextField()
-                        },
-                        keyboardOptions =
-                            KeyboardOptions(
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                innerTextField()
+                            },
+                            keyboardOptions = KeyboardOptions(
                                 imeAction = ImeAction.Search,
                             ),
-                        keyboardActions =
-                            KeyboardActions(
+                            keyboardActions = KeyboardActions(
                                 onSearch = { onSearch(query.text) },
                             ),
-                    )
-
-                    if (query.text.isNotEmpty()) {
-                        IconButton(onClick = { query = TextFieldValue("") }) {
-                            Icon(
-                                painter = painterResource(R.drawable.close),
-                                contentDescription = null,
-                                tint = Color.White.copy(alpha = 0.85f),
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                    } else {
-                        IconButton(onClick = {
-                            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                                putExtra(
-                                    RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                                    RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
+                        )
+                        if (query.text.isNotEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF636366))
+                                    .clickable { query = TextFieldValue("") },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.close),
+                                    contentDescription = "Clear",
+                                    tint = Color(0xFF1C1C1E),
+                                    modifier = Modifier.size(13.dp),
                                 )
-                                putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
-                                putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak song or artist name")
                             }
-                            try {
-                                voiceSearchLauncher.launch(intent)
-                            } catch (e: ActivityNotFoundException) {
-                                Toast.makeText(context, "Voice search not available", Toast.LENGTH_SHORT).show()
-                            }
-                        }) {
-                            Icon(
-                                painter = painterResource(R.drawable.mic),
-                                contentDescription = "Voice search",
-                                tint = Color.Gray,
-                                modifier = Modifier.size(24.dp),
-                            )
                         }
                     }
-                    IconButton(
-                        onClick = {
-                            searchSource =
-                                if (searchSource == SearchSource.ONLINE) {
-                                    SearchSource.LOCAL
-                                } else {
-                                    SearchSource.ONLINE
-                                }
-                        },
-                    ) {
-                        Icon(
-                            painter =
-                                painterResource(
-                                    when (searchSource) {
-                                        SearchSource.LOCAL -> R.drawable.library_music
-                                        SearchSource.ONLINE -> R.drawable.language
-                                    },
-                                ),
-                            contentDescription = null,
-                            tint = Color(0xFF9D9D9D),
-                            modifier = Modifier.size(20.dp),
+
+                    if (isSearchActive || query.text.isNotEmpty()) {
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            text = "Cancel",
+                            color = Color(0xFFFA243C),
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Normal,
+                            modifier = Modifier.clickable {
+                                query = TextFieldValue("")
+                                isSearchActive = false
+                                keyboardController?.hide()
+                                focusManager.clearFocus()
+                            },
                         )
                     }
                 }
             }
         },
-        containerColor = Color(0xFF202023),
+        containerColor = Color(0xFF161618),
     ) { paddingValues ->
         Box(
             modifier =
@@ -371,7 +379,7 @@ fun SearchScreen(
                     .fillMaxSize(),
         ) {
             when {
-                searchSource == SearchSource.LOCAL -> {
+                false -> {
                     LocalSearchScreen(
                         query = query.text,
                         onDismiss = { navController.navigateUp() },
@@ -379,7 +387,7 @@ fun SearchScreen(
                     )
                 }
 
-                query.text.isEmpty() -> {
+                !isSearchActive && query.text.isEmpty() -> {
                     AppleBrowseCategoriesGrid(
                         onCategoryClick = { category -> onSearch(category) },
                     )
@@ -470,7 +478,7 @@ fun AppleBrowseCategoriesGrid(
         modifier =
             modifier
                 .fillMaxSize()
-                .background(Color(0xFF202023)),
+                .background(Color(0xFF161618)),
     ) {
         Text(
             text = "Browse Categories",

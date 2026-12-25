@@ -114,7 +114,7 @@ fun AppleBrowseScreen(
         contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF202023)),
+            .background(Color(0xFF161618)),
     ) {
         // Featured Horizontal Banners (exact browse_page.dart)
         if (featuredBanners.isNotEmpty()) {

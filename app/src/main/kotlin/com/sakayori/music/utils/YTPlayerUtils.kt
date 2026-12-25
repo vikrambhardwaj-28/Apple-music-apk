@@ -52,41 +52,13 @@ object YTPlayerUtils {
     private val poTokenGenerator = PoTokenGenerator()
 
     private const val WEB_REMIX_FAILURE_TTL_MS = 5 * 60 * 1000L
-    private const val MAX_WEB_REMIX_FAILURES = 256
-
-    private val AGE_RESTRICTED_STATUSES = hashSetOf(
-        "AGE_CHECK_REQUIRED",
-        "AGE_VERIFICATION_REQUIRED",
-        "LOGIN_REQUIRED",
-        "CONTENT_CHECK_REQUIRED",
-    )
-
-    private val N_TRANSFORM_CLIENTS = hashSetOf(
-        "WEB",
-        "WEB_REMIX",
-        "WEB_CREATOR",
-        "TVHTML5",
-    )
 
     // Temporarily skip WEB_REMIX after its stream is rejected so refresh can fall through without
     // permanently pinning a video to fallback clients after a transient CDN failure.
     private val webRemixFailures = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
     fun markWebRemixFailed(videoId: String) {
-        val now = System.currentTimeMillis()
-        if (webRemixFailures.size >= MAX_WEB_REMIX_FAILURES) {
-            val iterator = webRemixFailures.entries.iterator()
-            while (iterator.hasNext()) {
-                val entry = iterator.next()
-                if ((now - entry.value) !in 0 until WEB_REMIX_FAILURE_TTL_MS) {
-                    iterator.remove()
-                }
-            }
-            if (webRemixFailures.size >= MAX_WEB_REMIX_FAILURES) {
-                webRemixFailures.keys.firstOrNull()?.let(webRemixFailures::remove)
-            }
-        }
-        webRemixFailures[videoId] = now
+        webRemixFailures[videoId] = System.currentTimeMillis()
     }
 
     private fun hasRecentWebRemixFailure(videoId: String): Boolean {
@@ -234,7 +206,7 @@ object YTPlayerUtils {
 
         // Check if WEB_REMIX response indicates age-restricted
         val mainStatus = mainPlayerResponse?.playabilityStatus?.status
-        val isAgeRestrictedFromResponse = mainStatus != null && mainStatus in AGE_RESTRICTED_STATUSES
+        val isAgeRestrictedFromResponse = mainStatus in listOf("AGE_CHECK_REQUIRED", "AGE_VERIFICATION_REQUIRED", "LOGIN_REQUIRED", "CONTENT_CHECK_REQUIRED")
         val wasOriginallyAgeRestricted = isAgeRestrictedFromResponse
 
         var audioConfig = mainPlayerResponse?.playerConfig?.audioConfig
@@ -247,7 +219,7 @@ object YTPlayerUtils {
 
         // Check current status
         val currentStatus = mainPlayerResponse?.playabilityStatus?.status
-        val isAgeRestricted = currentStatus != null && currentStatus in AGE_RESTRICTED_STATUSES
+        val isAgeRestricted = currentStatus in listOf("AGE_CHECK_REQUIRED", "AGE_VERIFICATION_REQUIRED", "LOGIN_REQUIRED", "CONTENT_CHECK_REQUIRED")
 
         if (isAgeRestricted) {
             Timber.tag(logTag).d("Content is still age-restricted (status: $currentStatus), will try fallback clients")
@@ -384,12 +356,13 @@ object YTPlayerUtils {
                 Timber.tag(TAG).d("  useWebPoTokens: ${currentClient.useWebPoTokens}")
 
                 // Apply n-transform and PoToken for web clients (WEB, WEB_REMIX, WEB_CREATOR, TVHTML5)
-                val clientInNTransformSet = currentClient.clientName in N_TRANSFORM_CLIENTS
-                val needsNTransform = currentClient.useWebPoTokens || clientInNTransformSet
+                val needsNTransform = currentClient.useWebPoTokens ||
+                    currentClient.clientName in listOf("WEB", "WEB_REMIX", "WEB_CREATOR", "TVHTML5")
 
                 Timber.tag(TAG).d("N-transform decision:")
                 Timber.tag(TAG).d("  needsNTransform: $needsNTransform")
-                Timber.tag(TAG).d("  Reason: useWebPoTokens=${currentClient.useWebPoTokens}, clientInList=$clientInNTransformSet")
+                Timber.tag(TAG).d("  Reason: useWebPoTokens=${currentClient.useWebPoTokens}, " +
+                    "clientInList=${currentClient.clientName in listOf("WEB", "WEB_REMIX", "WEB_CREATOR", "TVHTML5")}")
 
                 if (needsNTransform) {
                     try {
@@ -416,7 +389,7 @@ object YTPlayerUtils {
                             streamUrl = "${streamUrl}${separator}pot=${Uri.encode(poToken.streamingDataPoToken)}"
                             Timber.tag(TAG).d("  Final URL length (with pot): ${streamUrl.length}")
                         }
-                    } catch (e: CancellationException) {
+                    } catch (e: kotlinx.coroutines.CancellationException) {
                         throw e // request superseded/cancelled — abort cleanly, don't validate an un-transformed URL
                     } catch (e: Exception) {
                         Timber.tag(TAG).e(e, "N-transform or pot append failed: ${e.message}")
@@ -596,55 +569,6 @@ object YTPlayerUtils {
             .onFailure { Timber.tag(logTag).e(it, "Failed to fetch metadata player response") }
     }
 
-    private fun scoreAudioQuality(quality: String?): Int = when (quality) {
-        "AUDIO_QUALITY_HIGH" -> 3
-        "AUDIO_QUALITY_MEDIUM" -> 2
-        "AUDIO_QUALITY_LOW" -> 1
-        else -> 0
-    }
-
-    private fun scoreAudioCodec(mimeType: String): Int = when {
-        mimeType.contains("opus", ignoreCase = true) -> 2
-        mimeType.contains("mp4a", ignoreCase = true) -> 1
-        else -> 0
-    }
-
-    private fun selectBitrateCappedFormat(
-        adaptiveFormats: List<PlayerResponse.StreamingData.Format>,
-        targetBitrate: Double?,
-    ): PlayerResponse.StreamingData.Format? {
-        var bestCappedOriginal: PlayerResponse.StreamingData.Format? = null
-        var bestCappedAny: PlayerResponse.StreamingData.Format? = null
-        var closestOriginal: PlayerResponse.StreamingData.Format? = null
-        var closestOriginalDiff = Double.POSITIVE_INFINITY
-        var bestAny: PlayerResponse.StreamingData.Format? = null
-
-        for (i in adaptiveFormats.indices) {
-            val candidate = adaptiveFormats[i]
-            if (!candidate.isAudio) continue
-            if (bestAny == null || candidate.bitrate > bestAny.bitrate) {
-                bestAny = candidate
-            }
-            if (targetBitrate == null || candidate.bitrate <= targetBitrate) {
-                if (candidate.isOriginal) {
-                    if (bestCappedOriginal == null || candidate.bitrate > bestCappedOriginal.bitrate) {
-                        bestCappedOriginal = candidate
-                    }
-                }
-                if (bestCappedAny == null || candidate.bitrate > bestCappedAny.bitrate) {
-                    bestCappedAny = candidate
-                }
-            } else if (candidate.isOriginal) {
-                val diff = kotlin.math.abs(candidate.bitrate.toDouble() - targetBitrate)
-                if (closestOriginal == null || diff < closestOriginalDiff) {
-                    closestOriginal = candidate
-                    closestOriginalDiff = diff
-                }
-            }
-        }
-        return bestCappedOriginal ?: bestCappedAny ?: closestOriginal ?: bestAny
-    }
-
     private fun findFormat(
         playerResponse: PlayerResponse,
         audioQuality: AudioQuality,
@@ -654,56 +578,70 @@ object YTPlayerUtils {
         Timber.tag(logTag).d("Finding format with audioQuality: $audioQuality, network metered: ${connectivityManager.isActiveNetworkMetered}")
 
         val adaptiveFormats = playerResponse.streamingData?.adaptiveFormats ?: return null
-        if (adaptiveFormats.isEmpty()) return null
 
-        if (requiredFormat != null) {
-            for (i in adaptiveFormats.indices) {
-                val candidate = adaptiveFormats[i]
-                if (candidate.isAudio && requiredFormat.matches(candidate)) return candidate
-            }
-            return null
+        val audioCapableFormats = adaptiveFormats.filter { it.isAudio }
+        if (audioCapableFormats.isEmpty()) return null
+        if (requiredFormat != null) return audioCapableFormats.firstOrNull(requiredFormat::matches)
+
+        val maxBitrate = audioCapableFormats.maxOfOrNull { it.bitrate } ?: return null
+
+        fun scoreCodec(mimeType: String): Int = when {
+            mimeType.contains("opus", ignoreCase = true) -> 2
+            mimeType.contains("mp4a", ignoreCase = true) -> 1
+            else -> 0
         }
 
         val format = when (audioQuality) {
             AudioQuality.HIGH -> {
-                var best: PlayerResponse.StreamingData.Format? = null
-                var bestQuality = -1
-                var bestChannels = -1
-                var bestCodec = -1
-                var bestBitrate = -1
-                for (i in adaptiveFormats.indices) {
-                    val candidate = adaptiveFormats[i]
-                    if (!candidate.isAudio) continue
-                    val q = scoreAudioQuality(candidate.audioQuality)
-                    val ch = candidate.audioChannels ?: 2
-                    val c = scoreAudioCodec(candidate.mimeType)
-                    val b = candidate.bitrate
-                    val isBetter = best == null ||
-                        q > bestQuality ||
-                        (q == bestQuality && (ch > bestChannels ||
-                            (ch == bestChannels && (c > bestCodec || (c == bestCodec && b > bestBitrate)))))
-                    if (isBetter) {
-                        best = candidate
-                        bestQuality = q
-                        bestChannels = ch
-                        bestCodec = c
-                        bestBitrate = b
-                    }
-                }
-                best
+                audioCapableFormats.maxWithOrNull(
+                    compareBy<PlayerResponse.StreamingData.Format> { format ->
+                        when (format.audioQuality) {
+                            "AUDIO_QUALITY_HIGH" -> 3
+                            "AUDIO_QUALITY_MEDIUM" -> 2
+                            "AUDIO_QUALITY_LOW" -> 1
+                            else -> 0
+                        }
+                    }.thenBy { it.audioChannels ?: 2 }
+                        .thenBy { scoreCodec(it.mimeType) }
+                        .thenBy { it.bitrate }
+                )
             }
 
             AudioQuality.LOW -> {
-                selectBitrateCappedFormat(adaptiveFormats, 128000.0)?.also { lowFormat ->
+                val cappedFormats = audioCapableFormats.filter { it.bitrate <= 128000 }
+                val lowFormat = cappedFormats
+                    .filter { it.isOriginal }
+                    .maxByOrNull { it.bitrate }
+                    ?: cappedFormats.maxByOrNull { it.bitrate }
+                    ?: audioCapableFormats
+                        .filter { it.isOriginal }
+                        .minByOrNull { kotlin.math.abs(it.bitrate.toDouble() - 128000.0) }
+                    ?: audioCapableFormats.maxByOrNull { it.bitrate }
+
+                if (lowFormat != null) {
                     Timber.tag(logTag).d("Selected LOW format: itag=${lowFormat.itag}, bitrate: ${lowFormat.bitrate}")
                 }
+
+                lowFormat
             }
 
             AudioQuality.AUTO -> {
-                val targetBitrate = if (connectivityManager.isActiveNetworkMetered) 128000.0 else null
-                selectBitrateCappedFormat(adaptiveFormats, targetBitrate)?.also { autoFormat ->
+                val targetBitrate = if (connectivityManager.isActiveNetworkMetered) 128000.0 else maxBitrate.toDouble()
+                val cappedFormats = audioCapableFormats.filter { it.bitrate <= targetBitrate }
+                val autoFormat = cappedFormats
+                    .filter { it.isOriginal }
+                    .maxByOrNull { it.bitrate }
+                    ?: cappedFormats.maxByOrNull { it.bitrate }
+                    ?: audioCapableFormats
+                        .filter { it.isOriginal }
+                        .minByOrNull { kotlin.math.abs(it.bitrate - targetBitrate) }
+                    ?: audioCapableFormats.maxByOrNull { it.bitrate }
+
+                if (autoFormat != null) {
                     Timber.tag(logTag).d("Selected AUTO format: itag=${autoFormat.itag}, bitrate: ${autoFormat.bitrate}")
                 }
+
+                autoFormat
             }
         }
 
@@ -818,7 +756,7 @@ object YTPlayerUtils {
         val cipherSts = try {
             CipherDeobfuscator.signatureTimestamp()
                 ?.also { Timber.tag(logTag).d("Signature timestamp from cipher player: $it") }
-        } catch (e: CancellationException) {
+        } catch (e: kotlinx.coroutines.CancellationException) {
             throw e // cooperative cancellation: don't swallow, let the playback coroutine unwind
         } catch (e: Exception) {
             Timber.tag(logTag).e(e, "Cipher player STS fetch failed")
@@ -922,5 +860,6 @@ object YTPlayerUtils {
 
     fun forceRefreshForVideo(videoId: String) {
         Timber.tag(logTag).d("Force refreshing for videoId: $videoId")
+        webRemixFailures.remove(videoId)
     }
 }

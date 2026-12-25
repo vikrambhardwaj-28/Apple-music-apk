@@ -51,7 +51,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 import java.time.LocalDateTime
 import java.time.ZoneOffset
@@ -330,6 +332,53 @@ class SyncUtils @Inject constructor(
             return
         }
         syncExecutionMutex.withLock { executeFullSync() }
+    }
+
+    /**
+     * Fast parallel sync of the core Library content (playlists, liked songs, albums, artists)
+     * with strict per-task timeouts so pull-to-refresh never hangs.
+     */
+    suspend fun performQuickLibraryRefresh() = withContext(Dispatchers.IO) {
+        if (!isLoggedIn()) {
+            Timber.w("Skipping quick library refresh - user not logged in")
+            return@withContext
+        }
+        if (!syncExecutionMutex.tryLock()) {
+            Timber.d("Sync already running — skipping duplicate quick library refresh")
+            return@withContext
+        }
+        try {
+            updateState { copy(overallStatus = SyncStatus.Syncing, currentOperation = "Refreshing library") }
+            coroutineScope {
+                launch {
+                    withTimeoutOrNull(12_000L) {
+                        runCatching { executeSyncSavedPlaylists() }
+                            .onFailure { if (it is CancellationException) throw it; Timber.e(it, "Quick sync playlists failed") }
+                    }
+                }
+                launch {
+                    withTimeoutOrNull(25_000L) {
+                        runCatching { executeSyncLikedSongs() }
+                            .onFailure { if (it is CancellationException) throw it; Timber.e(it, "Quick sync liked songs failed") }
+                    }
+                }
+                launch {
+                    withTimeoutOrNull(10_000L) {
+                        runCatching { executeSyncLikedAlbums() }
+                            .onFailure { if (it is CancellationException) throw it; Timber.e(it, "Quick sync liked albums failed") }
+                    }
+                }
+                launch {
+                    withTimeoutOrNull(10_000L) {
+                        runCatching { executeSyncArtistsSubscriptions() }
+                            .onFailure { if (it is CancellationException) throw it; Timber.e(it, "Quick sync artists failed") }
+                    }
+                }
+            }
+            updateState { copy(overallStatus = SyncStatus.Completed, currentOperation = "") }
+        } finally {
+            syncExecutionMutex.unlock()
+        }
     }
 
     fun tryAutoSync() {
@@ -1401,36 +1450,45 @@ class SyncUtils @Inject constructor(
         updateState { copy(playlists = SyncStatus.Syncing, currentOperation = "Syncing saved playlists") }
 
         withRetry {
-            YouTube.library("FEmusic_liked_playlists").completed()
-        }.onSuccess { result ->
-            result.onSuccess { page ->
-                try {
-                    val remotePlaylists = page.items.filterIsInstance<PlaylistItem>()
-                        .filterNot { it.id == "LM" || it.id == "SE" }
-                        .reversed()
-                        .distinctBy { it.id }
-                    val remoteIds = remotePlaylists.map { it.id }.toSet()
+            val fullResult = YouTube.library("FEmusic_liked_playlists").completed()
+            if (fullResult.isSuccess) {
+                fullResult.getOrThrow()
+            } else {
+                Timber.w(fullResult.exceptionOrNull(), "syncSavedPlaylists: .completed() failed, falling back to first page")
+                YouTube.library("FEmusic_liked_playlists").getOrThrow()
+            }
+        }.onSuccess { page ->
+            try {
+                val remotePlaylists = page.items.filterIsInstance<PlaylistItem>()
+                    .filterNot { it.id == "LM" || it.id == "SE" }
+                    .reversed()
+                    .distinctBy { it.id.removePrefix("VL") }
+                val remoteIds = remotePlaylists.map { it.id.removePrefix("VL") }.toSet()
 
-                    executeCleanupDuplicatePlaylists()
+                Timber.d("syncSavedPlaylists: Fetched ${remotePlaylists.size} remote playlists from YouTube Music")
 
-                    val localPlaylists = database.playlistEntitiesByNameAsc().toMutableList()
-                    val localByBrowseId = HashMap<String, PlaylistEntity>(localPlaylists.size * 2)
-                    for (local in localPlaylists) {
-                        val bId = local.browseId ?: continue
-                        if (bId !in remoteIds) {
-                            try {
-                                database.update(local.localToggleLike())
-                            } catch (e: Exception) {
-                                Timber.e(e, "Failed to update playlist: ${local.id}")
-                            }
-                        } else {
-                            localByBrowseId.putIfAbsent(bId, local)
-                        }
-                    }
+                executeCleanupDuplicatePlaylists()
 
-                    for (playlist in remotePlaylists) {
+                val localPlaylists = database.playlistEntitiesByNameAsc().toMutableList()
+                val localByBrowseId = HashMap<String, PlaylistEntity>(localPlaylists.size * 2)
+                for (local in localPlaylists) {
+                    val rawBrowseId = local.browseId ?: continue
+                    val normalizedId = rawBrowseId.removePrefix("VL")
+                    if (remoteIds.isNotEmpty() && normalizedId !in remoteIds) {
                         try {
-                            var playlistEntity = localByBrowseId[playlist.id]
+                            database.update(local.localToggleLike())
+                        } catch (e: Exception) {
+                            Timber.e(e, "Failed to update playlist: ${local.id}")
+                        }
+                    } else {
+                        localByBrowseId.putIfAbsent(normalizedId, local)
+                    }
+                }
+
+                for (playlist in remotePlaylists) {
+                    try {
+                        val normalizedPlaylistId = playlist.id.removePrefix("VL")
+                        var playlistEntity = localByBrowseId[normalizedPlaylistId]
 
                             if (playlistEntity == null) {
                                 playlistEntity = PlaylistEntity(
@@ -1447,7 +1505,7 @@ class SyncUtils @Inject constructor(
                                     radioEndpointParams = playlist.radioEndpoint?.params
                                 )
                                 database.insert(playlistEntity)
-                                localByBrowseId[playlist.id] = playlistEntity
+                                localByBrowseId[normalizedPlaylistId] = playlistEntity
                                 Timber.d("syncSavedPlaylists: Created new playlist ${playlist.title} (${playlist.id})")
                             } else {
                                 database.update(playlistEntity, playlist)
@@ -1460,8 +1518,8 @@ class SyncUtils @Inject constructor(
                                 Timber.d("Skipping playlist ${playlist.title} — remove in progress")
                             }
                         } catch (e: Exception) {
-                            Timber.e(e, "Failed to sync playlist ${playlist.title}")
-                            throw e
+                            if (e is CancellationException) throw e
+                            Timber.e(e, "Failed to sync playlist ${playlist.title} — continuing with remaining playlists")
                         }
                     }
 
@@ -1470,10 +1528,6 @@ class SyncUtils @Inject constructor(
                 } catch (e: Exception) {
                     if (e is CancellationException) throw e
                     Timber.e(e, "Error processing saved playlists")
-                    updateState { copy(playlists = SyncStatus.Error(e.message ?: "Unknown error")) }
-                }
-            }.onFailure { e ->
-                Timber.e(e, "syncSavedPlaylists: Failed to fetch playlists from YouTube")
                 updateState { copy(playlists = SyncStatus.Error(e.message ?: "Unknown error")) }
             }
         }.onFailure { e ->

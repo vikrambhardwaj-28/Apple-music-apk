@@ -26,6 +26,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -74,7 +75,7 @@ class OnlineSearchSuggestionViewModel
                 combine(query, YouTube.requestContextRevision, ::SearchRequest)
                     .flatMapLatest { request ->
                         val history = database.searchHistory(request.query)
-                            .map { if (request.query.isEmpty()) it else it.take(3) }
+                            .map { if (request.query.isEmpty()) it.take(20) else it.take(5) }
                             .onStart { emit(emptyList()) }
                         val remote = if (request.query.isEmpty()) {
                             flowOf(SearchSuggestionViewState())
@@ -83,6 +84,7 @@ class OnlineSearchSuggestionViewModel
                                 val parsedUrl = YouTubeUrlParser.parse(request.query)
                                 val initial = SearchSuggestionViewState(isUrlQuery = parsedUrl != null)
                                 emit(initial)
+                                delay(120L)
                                 // The local history flow is already running while this suspends.
                                 val result = withContext(Dispatchers.IO) {
                                     if (parsedUrl != null) {

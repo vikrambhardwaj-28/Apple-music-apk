@@ -7,6 +7,7 @@ package com.sakayori.music.ui.screens.playlist
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -71,7 +73,12 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.fastAny
+import androidx.core.net.toUri
+import androidx.media3.exoplayer.offline.DownloadRequest
+import androidx.media3.exoplayer.offline.DownloadService
+import com.sakayori.music.playback.ExoDownloadService
 import androidx.compose.ui.util.fastForEachReversed
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -119,6 +126,7 @@ fun OnlinePlaylistScreen(
     navController: NavController,
     viewModel: OnlinePlaylistViewModel = hiltViewModel(),
 ) {
+    val context = LocalContext.current
     val menuState = LocalMenuState.current
     val database = LocalDatabase.current
     val haptic = LocalHapticFeedback.current
@@ -440,6 +448,7 @@ fun OnlinePlaylistScreen(
                                 if (inSelectMode) R.drawable.close else R.drawable.arrow_back,
                             ),
                         contentDescription = null,
+                        tint = if (inSelectMode) Color.White else Color(0xFFFA243C),
                     )
                 }
             },
@@ -480,12 +489,109 @@ fun OnlinePlaylistScreen(
                         )
                     }
                 } else if (!isSearching) {
+                    val currentPlaylist = playlist
+                    val isLiked = dbPlaylist?.playlist?.bookmarkedAt != null
+                    val appleCrimson = Color(0xFFFA243C)
+
+                    if (currentPlaylist != null) {
+                        IconButton(
+                            onClick = {
+                                if (dbPlaylist != null) {
+                                    database.transaction {
+                                        val existing = dbPlaylist!!.playlist
+                                        update(existing, currentPlaylist)
+                                        update(existing.toggleLike())
+                                    }
+                                } else {
+                                    coroutineScope.launch(Dispatchers.IO) {
+                                        val playlistEntity =
+                                            PlaylistEntity(
+                                                name = currentPlaylist.title,
+                                                browseId = currentPlaylist.id,
+                                                thumbnailUrl = currentPlaylist.thumbnail,
+                                                isEditable = currentPlaylist.isEditable,
+                                                remoteSongCount =
+                                                    currentPlaylist.songCountText?.let {
+                                                        Regex("""\d+""").find(it)?.value?.toIntOrNull()
+                                                    },
+                                                playEndpointParams = currentPlaylist.playEndpoint?.params,
+                                                shuffleEndpointParams = currentPlaylist.shuffleEndpoint?.params,
+                                                radioEndpointParams = currentPlaylist.radioEndpoint?.params,
+                                            ).toggleLike()
+                                        database.query {
+                                            insert(playlistEntity)
+                                        }
+                                        val songIds = songs.map { it.id to it.setVideoId }
+                                        if (songIds.isNotEmpty()) {
+                                            database.withTransaction {
+                                                songs.forEach { song ->
+                                                    insert(song.toMediaMetadata())
+                                                }
+                                                val createdPlaylist =
+                                                    database.playlistBlocking(playlistEntity.id)
+                                                        ?: throw IllegalStateException("Failed to create playlist")
+                                                database.addSongsToPlaylist(createdPlaylist, songIds)
+                                            }
+                                        }
+                                    }
+                                }
+                            },
+                        ) {
+                            Icon(
+                                painter = painterResource(if (isLiked) R.drawable.apple_heart_fill else R.drawable.apple_heart),
+                                contentDescription = null,
+                                tint = if (isLiked) appleCrimson else Color.White,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+
+                        IconButton(
+                            onClick = {
+                                if (songs.isNotEmpty()) {
+                                    songs.forEach { song ->
+                                        val downloadRequest =
+                                            DownloadRequest
+                                                .Builder(song.id, song.id.toUri())
+                                                .setCustomCacheKey(song.id)
+                                                .setData(song.title.toByteArray())
+                                                .build()
+                                        DownloadService.sendAddDownload(
+                                            context,
+                                            ExoDownloadService::class.java,
+                                            downloadRequest,
+                                            false,
+                                        )
+                                    }
+                                    coroutineScope.launch {
+                                        snackbarHostState.showSnackbar("Downloading ${songs.size} songs...")
+                                    }
+                                }
+                            },
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF232325)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.download),
+                                    contentDescription = "Download playlist",
+                                    tint = appleCrimson,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                    }
+
                     IconButton(
                         onClick = { isSearching = true },
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.search),
                             contentDescription = null,
+                            tint = Color.White,
                         )
                     }
                 }
@@ -586,7 +692,8 @@ private fun OnlinePlaylistHeader(
                 Text(
                     text = author.name,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = Color(0xFFFA243C),
+                    fontWeight = FontWeight.Medium,
                 )
             }
 
@@ -602,9 +709,9 @@ private fun OnlinePlaylistHeader(
         )
         val durationText = if (totalDuration > 0) makeTimeString(totalDuration * 1000L) else null
         val metadataText = buildString {
-            append(nSongs)
+            append(nSongs.uppercase())
             if (durationText != null) {
-                append(" ")
+                append(" • ")
                 append(durationText)
             }
         }
@@ -628,75 +735,18 @@ private fun OnlinePlaylistHeader(
             )
         }
 
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(22.dp))
 
+        val appleCrimson = Color(0xFFFA243C)
         Row(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp),
-            horizontalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally),
+                    .padding(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val isLiked = dbPlaylist?.playlist?.bookmarkedAt != null
-            val appleCrimson = Color(0xFFFA243C)
-            com.sakayori.music.ui.theme.LiquidGlassCircleActionButton(
-                icon = if (isLiked) R.drawable.apple_heart_fill else R.drawable.apple_heart,
-                contentDescription = null,
-                iconTint = if (isLiked) appleCrimson else Color.White,
-                tintColor = if (isLiked) appleCrimson else Color(0xFF10131C),
-                tintAlpha = if (isLiked) 0.24f else 0.44f,
-                accentColor = if (isLiked) appleCrimson else Color.White,
-                accentGlowAlpha = if (isLiked) 0.24f else 0.12f,
-                onClick = {
-                    if (dbPlaylist != null) {
-                        database.transaction {
-                            val currentPlaylist = dbPlaylist.playlist
-                            update(currentPlaylist, playlist)
-                            update(currentPlaylist.toggleLike())
-                        }
-                    } else {
-                        coroutineScope.launch(Dispatchers.IO) {
-                            val playlistEntity =
-                                PlaylistEntity(
-                                    name = playlist.title,
-                                    browseId = playlist.id,
-                                    thumbnailUrl = playlist.thumbnail,
-                                    isEditable = playlist.isEditable,
-                                    remoteSongCount =
-                                        playlist.songCountText?.let {
-                                            Regex("""\d+""").find(it)?.value?.toIntOrNull()
-                                        },
-                                    playEndpointParams = playlist.playEndpoint?.params,
-                                    shuffleEndpointParams = playlist.shuffleEndpoint?.params,
-                                    radioEndpointParams = playlist.radioEndpoint?.params,
-                                ).toggleLike()
-                            val songMetadata = songs.map { it.toMediaMetadata() }
-                            database.withTransaction {
-                                insert(playlistEntity)
-                                songMetadata.onEach { insert(it) }
-                                val songIds = songMetadata.map { it.id to it.setVideoId }
-                                val createdPlaylist =
-                                    database.playlistBlocking(playlistEntity.id)
-                                        ?: throw IllegalStateException("Failed to create playlist")
-                                database.addSongsToPlaylist(createdPlaylist, songIds)
-                            }
-                        }
-                    }
-                },
-            )
-
-            com.sakayori.music.ui.theme.LiquidGlassCircleActionButton(
-                icon = R.drawable.apple_play_fill,
-                contentDescription = stringResource(R.string.play),
-                size = 72.dp,
-                iconSize = 32.dp,
-                tintColor = MaterialTheme.colorScheme.primary,
-                tintAlpha = 0.34f,
-                accentColor = Color.White,
-                accentGlowAlpha = 0.24f,
-                borderWidth = 1.15.dp,
-                highlightAlpha = 0.44f,
+            Surface(
                 onClick = {
                     if (!isListenTogetherGuest && songs.isNotEmpty()) {
                         playerConnection.playQueue(
@@ -709,22 +759,74 @@ private fun OnlinePlaylistHeader(
                         )
                     }
                 },
-            )
+                shape = RoundedCornerShape(12.dp),
+                color = Color(0xFF232325),
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .height(48.dp),
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.apple_play_fill),
+                        contentDescription = null,
+                        tint = appleCrimson,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(R.string.play),
+                        color = appleCrimson,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
 
-            com.sakayori.music.ui.theme.LiquidGlassCircleActionButton(
-                icon = R.drawable.apple_ellipsis,
-                contentDescription = null,
+            Surface(
                 onClick = {
-                    menuState.show {
-                        YouTubePlaylistMenu(
-                            playlist = playlist,
-                            songs = songs,
-                            coroutineScope = coroutineScope,
-                            onDismiss = menuState::dismiss,
+                    if (!isListenTogetherGuest && songs.isNotEmpty()) {
+                        playerConnection.playQueue(
+                            YouTubePlaylistQueue(
+                                playlistId = playlist.id,
+                                playlistTitle = playlist.title,
+                                initialSongs = songs.shuffled(),
+                                initialContinuation = continuation,
+                            ),
                         )
                     }
                 },
-            )
+                shape = RoundedCornerShape(12.dp),
+                color = Color(0xFF232325),
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .height(48.dp),
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.shuffle),
+                        contentDescription = null,
+                        tint = appleCrimson,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(R.string.shuffle),
+                        color = appleCrimson,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
         }
     }
 }

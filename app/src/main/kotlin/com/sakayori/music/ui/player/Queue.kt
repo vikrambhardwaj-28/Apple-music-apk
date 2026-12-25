@@ -19,7 +19,14 @@ import androidx.core.content.ContextCompat
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -35,6 +42,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -99,6 +107,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -131,6 +140,8 @@ import com.sakayori.music.LocalPlayerConnection
 import com.sakayori.music.R
 import com.sakayori.music.constants.AutoplayKey
 import com.sakayori.music.constants.CropAlbumArtKey
+import com.sakayori.music.constants.AutoMixEnabledKey
+import com.sakayori.music.constants.CrossfadeDurationKey
 import com.sakayori.music.constants.CrossfadeEnabledKey
 import com.sakayori.music.constants.ListItemHeight
 import com.sakayori.music.constants.PlayerBackgroundStyle
@@ -1640,7 +1651,12 @@ fun InlineQueueView(
     val shuffleModeEnabled by playerConnection.shuffleModeEnabled.collectAsStateWithLifecycle()
     val repeatMode by playerConnection.repeatMode.collectAsStateWithLifecycle()
     var autoplay by rememberPreference(AutoplayKey, true)
+    var autoMixEnabled by rememberPreference(AutoMixEnabledKey, false)
     var crossfadeEnabled by rememberPreference(CrossfadeEnabledKey, false)
+    val crossfadeDurationSec by rememberPreference(CrossfadeDurationKey, 5f)
+    val isMixing by remember(playerConnection) {
+        runCatching { playerConnection.service.isMixingFlow }.getOrNull()
+    }?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(false) }
     val cropAlbumArt by rememberPreference(CropAlbumArtKey, false)
 
     val queueTitle by playerConnection.queueTitle.collectAsStateWithLifecycle()
@@ -1715,7 +1731,7 @@ fun InlineQueueView(
     Column(modifier = modifier.fillMaxSize()) {
         Spacer(modifier = Modifier.height(6.dp))
 
-        // 4 Apple-Style Glass Pill Controls: Shuffle | Repeat | Autoplay (∞) | Crossfade
+        // 4 Apple-Style Liquid Glass Pill Controls: Shuffle | Repeat | AutoMix (∞) | Crossfade
         Row(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1745,22 +1761,33 @@ fun InlineQueueView(
             )
             InlineQueueGlassPill(
                 iconRes = R.drawable.apple_autoplay,
-                isActive = autoplay,
+                isActive = autoMixEnabled,
                 enabled = !isListenTogetherGuest,
                 hazeState = hazeState,
+                isPulsing = autoMixEnabled && isMixing,
                 modifier = Modifier.weight(1f),
                 onClick = {
-                    autoplay = !autoplay
+                    val next = !autoMixEnabled
+                    autoMixEnabled = next
+                    if (next) {
+                        crossfadeEnabled = false
+                        autoplay = true
+                    }
                 },
             )
             InlineQueueGlassPill(
                 iconRes = R.drawable.apple_crossfade,
                 isActive = crossfadeEnabled,
-                enabled = true,
+                enabled = !isListenTogetherGuest,
                 hazeState = hazeState,
+                isPulsing = crossfadeEnabled && isMixing,
                 modifier = Modifier.weight(1f),
                 onClick = {
-                    crossfadeEnabled = !crossfadeEnabled
+                    val next = !crossfadeEnabled
+                    crossfadeEnabled = next
+                    if (next) {
+                        autoMixEnabled = false
+                    }
                 },
             )
         }
@@ -2015,45 +2042,114 @@ private fun InlineQueueGlassPill(
     enabled: Boolean,
     hazeState: HazeState?,
     modifier: Modifier = Modifier,
+    accentColor: Color? = null,
+    accentEndColor: Color? = null,
+    isPulsing: Boolean = false,
     onClick: () -> Unit,
 ) {
     val shape = CircleShape
-    val activeBg = Color.White.copy(alpha = 0.85f)
-    val inactiveBg = Color.White.copy(alpha = 0.14f)
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.92f else 1f,
+        animationSpec = spring(dampingRatio = 0.65f, stiffness = 550f),
+        label = "pill_press_scale",
+    )
+
+    val useAccent = isActive && accentColor != null
+    val activeBgTarget = accentColor ?: Color.White.copy(alpha = 0.88f)
+    val bgColor by animateColorAsState(
+        targetValue = if (isActive) activeBgTarget else Color.White.copy(alpha = 0.14f),
+        animationSpec = tween(durationMillis = 220),
+        label = "pill_bg_color",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = when {
+            useAccent -> Color.White.copy(alpha = 0.55f)
+            isActive -> Color.White.copy(alpha = 0.72f)
+            else -> Color.White.copy(alpha = 0.22f)
+        },
+        animationSpec = tween(durationMillis = 220),
+        label = "pill_border_color",
+    )
+    val iconTint by animateColorAsState(
+        targetValue = when {
+            useAccent -> Color.White
+            isActive -> Color(0xFF1C1C1E)
+            else -> Color.White
+        },
+        animationSpec = tween(durationMillis = 200),
+        label = "pill_icon_tint",
+    )
+
+    val pulseTransition = rememberInfiniteTransition(label = "pill_glow_pulse")
+    val glowAlpha by pulseTransition.animateFloat(
+        initialValue = 0.35f,
+        targetValue = 0.85f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 680),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "pill_glow_alpha",
+    )
 
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .height(40.dp)
+            .height(42.dp)
+            .scale(pressScale)
             .clip(shape)
             .then(
                 if (hazeState != null) {
                     Modifier.hazeEffect(state = hazeState) {
                         blurEnabled = true
-                        blurRadius = 28.dp
+                        blurRadius = 30.dp
                         backgroundColor = Color.Transparent
-                        tints = listOf(
-                            HazeTint(if (isActive) activeBg else inactiveBg),
-                        )
-                        noiseFactor = 0.03f
+                        tints = listOf(HazeTint(bgColor))
+                        noiseFactor = 0.035f
                     }
                 } else {
-                    Modifier.background(if (isActive) activeBg else inactiveBg)
+                    Modifier.background(bgColor)
                 },
             )
-            .background(if (isActive) activeBg else Color.White.copy(alpha = 0.06f))
+            .then(
+                if (useAccent && accentEndColor != null) {
+                    Modifier.background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                accentColor.copy(alpha = if (isPulsing) 0.96f else 0.88f),
+                                accentEndColor.copy(alpha = if (isPulsing) 0.88f else 0.76f),
+                            ),
+                        ),
+                    )
+                } else {
+                    Modifier.background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = if (isActive) 0.24f else 0.14f),
+                                Color.Transparent,
+                            ),
+                        ),
+                    )
+                },
+            )
             .border(
-                width = 0.75.dp,
-                color = Color.White.copy(alpha = if (isActive) 0.55f else 0.20f),
+                width = if (isPulsing) 1.35.dp else 0.85.dp,
+                color = if (isPulsing) Color.White.copy(alpha = glowAlpha) else borderColor,
                 shape = shape,
             )
             .alpha(if (enabled) 1f else 0.38f)
-            .clickable(enabled = enabled, onClick = onClick),
+            .clickable(
+                enabled = enabled,
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick,
+            ),
     ) {
         Icon(
             painter = painterResource(id = iconRes),
             contentDescription = null,
-            tint = if (isActive) Color(0xFF1C1C1E) else Color.White,
+            tint = iconTint,
             modifier = Modifier.size(21.dp),
         )
     }

@@ -13,6 +13,7 @@ import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -114,6 +116,7 @@ fun LoginScreen(
     var accounts by remember { mutableStateOf<List<YouTubeAccount>>(emptyList()) }
     var selectedAccount by remember { mutableStateOf<YouTubeAccount?>(null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var isPageLoading by remember { mutableStateOf(true) }
 
     suspend fun extractAuthData(webView: WebView?): AuthData? {
         val view = webView ?: return null
@@ -290,55 +293,13 @@ fun LoginScreen(
         }
     }
 
-    Box(
+    Column(
         modifier =
             Modifier
-                .windowInsetsPadding(LocalPlayerAwareWindowInsets.current)
-                .fillMaxSize(),
+                .fillMaxSize()
+                .background(Color(0xFF161618))
+                .windowInsetsPadding(LocalPlayerAwareWindowInsets.current),
     ) {
-        AndroidView(
-            modifier = Modifier.fillMaxSize(),
-            factory = { webViewContext ->
-                WebView(webViewContext).apply {
-                    webViewClient =
-                        object : WebViewClient() {
-                            override fun onPageFinished(
-                                view: WebView,
-                                url: String?,
-                            ) {
-                                val pageUri = url?.let(Uri::parse)
-                                if (pageUri?.scheme == "https" && pageUri.host == "music.youtube.com") {
-                                    handleAuthenticatedPage()
-                                }
-                            }
-                        }
-                    settings.apply {
-                        javaScriptEnabled = true
-                        domStorageEnabled = true
-                        setSupportZoom(true)
-                        builtInZoomControls = true
-                        displayZoomControls = false
-                    }
-                    addJavascriptInterface(jsInterface, "Android")
-                    webViewRef = this
-                    if (isSwitchingChannel) {
-                        restoreYouTubeCookies(YouTube.cookie)
-                    }
-                    loadUrl(
-                        if (isSwitchingChannel) {
-                            "https://music.youtube.com"
-                        } else {
-                            "https://accounts.google.com/ServiceLogin?continue=https%3A%2F%2Fmusic.youtube.com"
-                        },
-                    )
-                }
-            },
-        )
-
-        if (loginStage == LoginStage.CheckingAccounts || loginStage == LoginStage.Completing) {
-            CircularProgressIndicator(Modifier.align(Alignment.Center))
-        }
-
         TopAppBar(
             title = {
                 Text(
@@ -359,6 +320,80 @@ fun LoginScreen(
                 }
             },
         )
+
+        Box(
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+        ) {
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { webViewContext ->
+                WebView(webViewContext).apply {
+                    layoutParams =
+                        android.view.ViewGroup.LayoutParams(
+                            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                        )
+                    setBackgroundColor(android.graphics.Color.parseColor("#161618"))
+                    webChromeClient = android.webkit.WebChromeClient()
+                    webViewClient =
+                        object : WebViewClient() {
+                            override fun onPageStarted(
+                                view: WebView,
+                                url: String?,
+                                favicon: android.graphics.Bitmap?,
+                            ) {
+                                isPageLoading = true
+                            }
+
+                            override fun onPageFinished(
+                                view: WebView,
+                                url: String?,
+                            ) {
+                                isPageLoading = false
+                                val pageUri = url?.let(Uri::parse)
+                                if (pageUri?.scheme == "https" && pageUri.host == "music.youtube.com") {
+                                    handleAuthenticatedPage()
+                                }
+                            }
+                        }
+                    settings.apply {
+                        javaScriptEnabled = true
+                        domStorageEnabled = true
+                        useWideViewPort = true
+                        loadWithOverviewMode = true
+                        setSupportZoom(true)
+                        builtInZoomControls = true
+                        displayZoomControls = false
+                        cacheMode = android.webkit.WebSettings.LOAD_DEFAULT
+                    }
+                    CookieManager.getInstance().setAcceptCookie(true)
+                    CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+                    addJavascriptInterface(jsInterface, "Android")
+                    webViewRef = this
+                    if (isSwitchingChannel) {
+                        restoreYouTubeCookies(YouTube.cookie)
+                    }
+                    loadUrl(
+                        if (isSwitchingChannel) {
+                            "https://music.youtube.com"
+                        } else {
+                            "https://accounts.google.com/ServiceLogin?continue=https%3A%2F%2Fmusic.youtube.com"
+                        },
+                    )
+                }
+            },
+            update = { webView ->
+                webView.requestLayout()
+            },
+        )
+
+        if (isPageLoading || loginStage == LoginStage.CheckingAccounts || loginStage == LoginStage.Completing) {
+            CircularProgressIndicator(Modifier.align(Alignment.Center))
+        }
+        }
     }
 
     if (loginStage == LoginStage.SelectingAccount) {

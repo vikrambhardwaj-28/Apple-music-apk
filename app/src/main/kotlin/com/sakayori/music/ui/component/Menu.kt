@@ -6,8 +6,9 @@
 package com.sakayori.music.ui.component
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,54 +17,48 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
 import androidx.compose.material3.CardColors
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.sakayori.music.ui.theme.liquidGlass
+import androidx.compose.ui.unit.sp
+
+private val AppleMenuGroupBg = Color(0xFF2C2C2E)
+private val AppleMenuDivider = Color.White.copy(alpha = 0.08f)
+private val AppleMenuBorder = Color.White.copy(alpha = 0.06f)
 
 @Composable
 fun Material3MenuGroup(
     items: List<Material3MenuItemData>
 ) {
+    if (items.isEmpty()) return
+    val groupShape = RoundedCornerShape(14.dp)
+
     Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(groupShape)
+            .background(AppleMenuGroupBg)
+            .border(width = 0.5.dp, color = AppleMenuBorder, shape = groupShape)
+            .animateContentSize(),
     ) {
         items.forEachIndexed { index, item ->
-            val shape = when {
-                items.size == 1 -> RoundedCornerShape(24.dp)
-                index == 0 -> RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 6.dp, bottomEnd = 6.dp)
-                index == items.size - 1 -> RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 24.dp, bottomEnd = 24.dp)
-                else -> RoundedCornerShape(6.dp)
-            }
-
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .liquidGlass(
-                        shape = shape,
-                        tintColor = Color(0xFF0C0F18),
-                        tintAlpha = 0.52f,
-                        accentColor = Color.White,
-                        accentGlowAlpha = 0.08f,
-                        borderWidth = 0.85.dp,
-                        highlightAlpha = 0.24f,
-                    )
-                    .animateContentSize(),
-                shape = shape,
-                colors = item.cardColors ?: CardDefaults.cardColors(
-                    containerColor = Color.Transparent
-                ),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-            ) {
-                Material3MenuItemRow(item = item)
+            Material3MenuItemRow(item = item)
+            if (index < items.lastIndex) {
+                HorizontalDivider(
+                    thickness = 0.5.dp,
+                    color = AppleMenuDivider,
+                    modifier = Modifier.padding(
+                        start = if (item.icon != null) 54.dp else 16.dp,
+                    ),
+                )
             }
         }
     }
@@ -80,26 +75,33 @@ private fun Material3MenuItemRow(
                 enabled = item.onClick != null,
                 onClick = { item.onClick?.invoke() }
             )
-            .padding(horizontal = 20.dp, vertical = 16.dp),
+            .padding(horizontal = 16.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         item.icon?.let { icon ->
             icon()
-            Spacer(modifier = Modifier.width(16.dp))
+            Spacer(modifier = Modifier.width(14.dp))
         }
 
         Column(
             modifier = Modifier.weight(1f)
         ) {
-            ProvideTextStyle(MaterialTheme.typography.titleMedium) {
+            ProvideTextStyle(
+                MaterialTheme.typography.bodyLarge.copy(
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Normal,
+                    color = Color.White,
+                )
+            ) {
                 item.title()
             }
 
             item.description?.let { desc ->
                 Spacer(modifier = Modifier.height(2.dp))
                 ProvideTextStyle(
-                    MaterialTheme.typography.bodyMedium.copy(
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    MaterialTheme.typography.bodySmall.copy(
+                        fontSize = 13.sp,
+                        color = Color(0xFF8E8E93),
                     )
                 ) {
                     desc()

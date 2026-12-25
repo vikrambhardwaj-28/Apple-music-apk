@@ -176,20 +176,7 @@ fun AccountSettings(
                     ) {
                         Text(stringResource(R.string.logout_clear))
                     }
-                    TextButton(
-                        onClick = {
-                            Timber.d("[LOGOUT_KEEP] User chose to keep data")
-                            scope.launch {
-                                Timber.d("[LOGOUT_KEEP] Starting logout process (keeping data)")
-                                accountSettingsViewModel.logoutKeepData(context, onInnerTubeCookieChange)
-                                Timber.d("[LOGOUT_KEEP] Logout complete")
-                                showLogoutDialog = false
-                                onClose()
-                            }
-                        }
-                    ) {
-                        Text(stringResource(R.string.logout_keep))
-                    }
+                    // Always clear synced data on logout so no data from the disconnected email remains.
                 }
             )
         }

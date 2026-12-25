@@ -173,29 +173,67 @@ object YouTube {
 
     suspend fun searchSuggestions(query: String): Result<SearchSuggestions> =
         runOnIoCatching {
-            val response = innerTube.getSearchSuggestions(WEB_REMIX, query).body<GetSearchSuggestionsResponse>()
+            val trimmedQuery = query.trim()
+            if (trimmedQuery.isEmpty()) {
+                return@runOnIoCatching SearchSuggestions(
+                    queries = emptyList(),
+                    recommendedItems = emptyList(),
+                )
+            }
+
+            val primaryResult = runCatching {
+                val response = innerTube.getSearchSuggestions(WEB_REMIX, trimmedQuery).body<GetSearchSuggestionsResponse>()
+                val allSectionContents = response.contents
+                    .orEmpty()
+                    .mapNotNull { it.searchSuggestionsSectionRenderer?.contents }
+                    .flatten()
+                val queries = allSectionContents
+                    .mapNotNull { content ->
+                        content.searchSuggestionRenderer
+                            ?.suggestion
+                            ?.runs
+                            ?.joinToString(separator = "") { it.text }
+                            ?.takeIf { it.isNotBlank() }
+                    }
+                    .distinct()
+                val recommendedItems = allSectionContents
+                    .mapNotNull {
+                        it.musicResponsiveListItemRenderer?.let { renderer ->
+                            SearchSuggestionPage.fromMusicResponsiveListItemRenderer(renderer)
+                        }
+                    }
+                SearchSuggestions(
+                    queries = queries,
+                    recommendedItems = recommendedItems,
+                )
+            }.onFailure { error ->
+                Timber.w(error, "Primary searchSuggestions failed for '%s'", trimmedQuery)
+            }.getOrNull()
+
+            if (primaryResult != null && primaryResult.queries.isNotEmpty()) {
+                return@runOnIoCatching primaryResult
+            }
+
+            // Fallback to YouTube Music search summary when get_search_suggestions fails or returns no text suggestions
+            val fallbackSummary = runCatching {
+                searchSummary(trimmedQuery).getOrThrow()
+            }.onFailure { error ->
+                Timber.w(error, "Fallback searchSummary failed for '%s'", trimmedQuery)
+            }.getOrNull()
+
+            val fallbackItems = fallbackSummary?.summaries
+                ?.flatMap { it.items }
+                ?.distinctBy { it.id }
+                .orEmpty()
+
+            val fallbackQueries = fallbackItems
+                .mapNotNull { item -> item.title.trim().takeIf { it.isNotBlank() } }
+                .distinctBy { it.lowercase() }
+                .take(10)
+
             SearchSuggestions(
-                queries =
-                    response.contents
-                        ?.getOrNull(0)
-                        ?.searchSuggestionsSectionRenderer
-                        ?.contents
-                        ?.mapNotNull { content ->
-                            content.searchSuggestionRenderer
-                                ?.suggestion
-                                ?.runs
-                                ?.joinToString(separator = "") { it.text }
-                        }.orEmpty(),
-                recommendedItems =
-                    response.contents
-                        ?.getOrNull(1)
-                        ?.searchSuggestionsSectionRenderer
-                        ?.contents
-                        ?.mapNotNull {
-                            it.musicResponsiveListItemRenderer?.let { renderer ->
-                                SearchSuggestionPage.fromMusicResponsiveListItemRenderer(renderer)
-                            }
-                        }.orEmpty(),
+                queries = primaryResult?.queries?.takeIf { it.isNotEmpty() } ?: fallbackQueries,
+                recommendedItems = primaryResult?.recommendedItems?.takeIf { it.isNotEmpty() } ?: fallbackItems.take(6),
             )
         }
 
@@ -416,7 +454,7 @@ object YouTube {
         withSongs: Boolean = true,
     ): Result<AlbumPage> =
         runCatching {
-            val response = innerTube.browse(WEB_REMIX, browseId).body<BrowseResponse>()
+            val response = innerTube.browse(WEB_REMIX, browseId, setLoginOverride = false).body<BrowseResponse>()
             if (browseId.contains("FEmusic_library_privately_owned_release_detail")) {
                 val playlistId =
                     response.header
@@ -730,7 +768,14 @@ object YouTube {
                                     ?.title
                                     ?.runs
                                     ?.firstOrNull()
-                                    ?.text!!,
+                                    ?.text
+                                ?: response.header
+                                    ?.musicDetailHeaderRenderer
+                                    ?.title
+                                    ?.runs
+                                    ?.firstOrNull()
+                                    ?.text
+                                ?: "",
                         thumbnail =
                             response.header
                                 ?.musicImmersiveHeaderRenderer
@@ -854,7 +899,7 @@ object YouTube {
 
     suspend fun artistItems(endpoint: BrowseEndpoint): Result<ArtistItemsPage> =
         runCatching {
-            val response = innerTube.browse(WEB_REMIX, endpoint.browseId, endpoint.params).body<BrowseResponse>()
+            val response = innerTube.browse(WEB_REMIX, endpoint.browseId, endpoint.params, setLoginOverride = false).body<BrowseResponse>()
             val sectionContent =
                 response.contents
                     ?.singleColumnBrowseResultsRenderer
@@ -957,7 +1002,7 @@ object YouTube {
 
     suspend fun artistItemsContinuation(continuation: String): Result<ArtistItemsContinuationPage> =
         runCatching {
-            val response = innerTube.browse(WEB_REMIX, continuation = continuation).body<BrowseResponse>()
+            val response = innerTube.browse(WEB_REMIX, continuation = continuation, setLoginOverride = false).body<BrowseResponse>()
 
             when {
                 response.continuationContents?.gridContinuation != null -> {
@@ -3119,7 +3164,7 @@ object YouTube {
             (1..16)
                 .map {
                     "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_"[
-                        Random.nextInt(
+                        Random.Default.nextInt(
                             0,
                             64,
                         ),
